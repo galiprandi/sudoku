@@ -43,6 +43,14 @@ h1 {
   line-height: 1.4;
 }
 
+.timer {
+  margin: 0 0 14px;
+  color: var(--muted);
+  font-size: 1.2rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
 .board {
   width: min(92vw, 500px);
   aspect-ratio: 1;
