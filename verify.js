@@ -107,6 +107,7 @@ assert(validShape(puzzle, true), 'Puzzle must be a 9x9 grid using digits 0-9');
 assert(validShape(solution, false), 'Solution must be a 9x9 grid using digits 1-9');
 assert(validCompleteGrid(solution), 'Embedded solution is not a valid completed Sudoku grid');
 assert(puzzle.every((row, r) => row.every((value, c) => value === 0 || value === solution[r][c])), 'Puzzle givens conflict with the embedded solution');
+assert(puzzle.every((row) => row.every((value) => value !== 5)), 'Puzzle givens must not contain the digit 5');
 
 const puzzleCopy = puzzle.map((row) => [...row]);
 const solutions = countSolutions(puzzleCopy);
