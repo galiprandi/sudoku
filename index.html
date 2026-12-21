@@ -11,6 +11,10 @@
     <h1>Sudoku</h1>
     <p class="instructions">Fill the empty squares with digits 1-9. Incorrect entries are shown in red.</p>
     <div id="board" class="board" aria-label="Sudoku board"></div>
+    <div class="controls">
+      <button id="hint-button" class="hint-button" type="button" aria-pressed="false">Hint</button>
+      <p class="hint-counter">Hints remaining: <strong id="hint-count">3</strong></p>
+    </div>
     <p id="status" class="status" role="status" aria-live="polite"></p>
   </main>
   <script src="app.js"></script>
