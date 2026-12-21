@@ -112,4 +112,23 @@ const puzzleCopy = puzzle.map((row) => [...row]);
 const solutions = countSolutions(puzzleCopy);
 assert(solutions === 1, `Puzzle must have a unique solution; found ${solutions}`);
 
-console.log('Verification passed: puzzle is valid and has a unique solution.');
+const hintLimitMatch = source.match(/const HINT_LIMIT = (\d+);/);
+assert(hintLimitMatch, 'HINT_LIMIT constant was not found in app.js');
+assert(Number(hintLimitMatch[1]) === 3, `Hint limit must be exactly 3; found ${hintLimitMatch[1]}`);
+
+const requiredHintFunctions = [
+  'loadGameState',
+  'saveGameState',
+  'getRemainingHints',
+  'updateHintControls',
+  'setHintMode',
+  'applyHint'
+];
+
+for (const name of requiredHintFunctions) {
+  assert(new RegExp(`function ${name}\\s*\\(`).test(source), `Hint logic function ${name} was not found in app.js`);
+}
+
+assert(source.includes('localStorage.getItem') && source.includes('localStorage.setItem'), 'Hint and board state persistence must use localStorage');
+
+console.log('Verification passed: puzzle is valid and unique, and hint logic is present with a limit of 3.');
