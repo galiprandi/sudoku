@@ -31,15 +31,38 @@ const board = document.getElementById('board');
 const status = document.getElementById('status');
 const hintButton = document.getElementById('hint-button');
 const hintCount = document.getElementById('hint-count');
+const timerDisplay = document.getElementById('timer');
 
 let entries = Array(81).fill('');
 let hintedCells = [];
 let hintMode = false;
+let timerStartedAt = null;
+let timerInterval = null;
 
 function isPlayableIndex(index) {
   const row = Math.floor(index / 9);
   const col = index % 9;
   return Number.isInteger(index) && index >= 0 && index < 81 && SUDOKU_PUZZLE[row][col] === 0;
+}
+
+function formatTime(totalSeconds) {
+  const minutes = Math.floor(totalSeconds / 60);
+  const seconds = totalSeconds % 60;
+  return `${String(minutes).padStart(2, '0')}:${String(seconds).padStart(2, '0')}`;
+}
+
+function updateTimer() {
+  const elapsedSeconds = timerStartedAt === null ? 0 : Math.floor((Date.now() - timerStartedAt) / 1000);
+  timerDisplay.textContent = formatTime(elapsedSeconds);
+}
+
+function startTimer() {
+  if (timerStartedAt !== null) return;
+
+  timerStartedAt = Date.now();
+  updateTimer();
+  clearInterval(timerInterval);
+  timerInterval = setInterval(updateTimer, 1000);
 }
 
 function loadGameState() {
@@ -130,6 +153,7 @@ function applyHint(input) {
   }
 
   const digit = input.dataset.solution;
+  startTimer();
   hintedCells.push(index);
   entries[index] = digit;
   input.value = digit;
@@ -148,6 +172,8 @@ function applyHint(input) {
 }
 
 function validateInput(input) {
+  startTimer();
+
   const index = Number(input.dataset.index);
   const value = input.value.trim();
 
@@ -234,4 +260,6 @@ for (let row = 0; row < 9; row += 1) {
 
 hintButton.addEventListener('click', () => setHintMode(!hintMode));
 updateHintControls();
+updateTimer();
+timerInterval = setInterval(updateTimer, 1000);
 checkCompletion();

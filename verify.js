@@ -129,6 +129,16 @@ for (const name of requiredHintFunctions) {
   assert(new RegExp(`function ${name}\\s*\\(`).test(source), `Hint logic function ${name} was not found in app.js`);
 }
 
+const requiredTimerFunctions = [
+  'formatTime',
+  'startTimer',
+  'updateTimer'
+];
+
+for (const name of requiredTimerFunctions) {
+  assert(new RegExp(`function ${name}\\s*\\(`).test(source), `Timer logic function ${name} was not found in app.js`);
+}
+
 assert(source.includes('localStorage.getItem') && source.includes('localStorage.setItem'), 'Hint and board state persistence must use localStorage');
 
-console.log('Verification passed: puzzle is valid and unique, and hint logic is present with a limit of 3.');
+console.log('Verification passed: puzzle is valid and unique, hint logic is present with a limit of 3, and timer logic is present.');
