@@ -137,3 +137,7 @@ noscript {
     padding: 16px;
     text-align: center;
 }
+
+.cell--same-value {
+    background: #dbeafe;
+}
