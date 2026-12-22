@@ -146,6 +146,27 @@ NODE
     rm -f validate-mistake-limit.err
 fi
 
+if [ -f app.js ]; then
+    if ! node <<'NODE' 2>validate-notes-mode.err
+"use strict";
+
+const fs = require("fs");
+const source = fs.readFileSync("app.js", "utf8");
+const requiredFunctions = ["toggleNotesMode", "toggleCandidate", "clearCandidates"];
+const missing = requiredFunctions.filter((name) => !new RegExp(`\\bfunction\\s+${name}\\s*\\(`).test(source));
+
+if (missing.length > 0) {
+    console.error(`app.js: notes-mode logic function(s) missing: ${missing.join(", ")}`);
+    process.exit(1);
+}
+NODE
+    then
+        report_failure "notes-mode logic functions are missing:"
+        cat validate-notes-mode.err >&2
+    fi
+    rm -f validate-notes-mode.err
+fi
+
 if [ -f verify.js ]; then
     echo "validate.sh: running repository verification script verify.js"
     if ! node verify.js; then
