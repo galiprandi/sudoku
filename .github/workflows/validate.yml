@@ -1,0 +1,21 @@
+# Sudoku repository validation workflow — owned by this repository.
+# Introduced as disclosed AI factory experiment setup (see the factory journal);
+# maintained by this repository's own evolution afterwards. The factory never
+# executes this workflow; it consumes check results through the GitHub API.
+name: validate
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+      - name: Run repository validation
+        run: bash validate.sh
