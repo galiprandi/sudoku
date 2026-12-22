@@ -1,18 +1,21 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="en">
 <head>
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <link rel="manifest" href="manifest.json">
-  <link rel="stylesheet" href="style.css">
-  <title>Sudoku</title>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Sudoku</title>
+    <link rel="manifest" href="manifest.json">
+    <link rel="stylesheet" href="style.css">
+    <script src="puzzle.js" defer></script>
+    <script src="app.js" defer></script>
 </head>
 <body>
-  <main>
-    <h1>Sudoku</h1>
-    <div id="board" class="board"></div>
-    <p id="status"></p>
-  </main>
-  <script src="app.js"></script>
+    <main class="game-shell">
+        <h1>Sudoku</h1>
+        <p class="instructions">Select an empty square, then type a digit from 1 to 9. Use Backspace or Delete to erase one of your entries.</p>
+        <div id="board" class="sudoku-board" role="group" aria-label="Sudoku board"></div>
+        <p id="message" class="status-message" role="status" aria-live="polite"></p>
+    </main>
+    <noscript>This Sudoku game requires JavaScript.</noscript>
 </body>
 </html>
