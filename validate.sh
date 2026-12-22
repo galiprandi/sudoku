@@ -39,6 +39,86 @@ for file in "${json_files[@]}"; do
 done
 rm -f validate-json.err
 
+if [ ! -f manifest.json ]; then
+    report_failure "manifest.json is missing"
+else
+    if ! node <<'NODE' 2>validate-manifest.err
+"use strict";
+
+const fs = require("fs");
+const path = require("path");
+
+function invalid(message) {
+    console.error(`manifest.json: ${message}`);
+    process.exit(1);
+}
+
+let manifest;
+try {
+    manifest = JSON.parse(fs.readFileSync("manifest.json", "utf8"));
+} catch (error) {
+    invalid(`must parse as strict JSON: ${error.message}`);
+}
+
+for (const field of ["name", "short_name", "start_url", "display", "background_color", "theme_color"]) {
+    if (typeof manifest[field] !== "string" || manifest[field].trim() === "") {
+        invalid(`required string field ${field} is missing or empty`);
+    }
+}
+
+if (manifest.display !== "standalone") {
+    invalid("display must be standalone");
+}
+
+if (!Array.isArray(manifest.icons) || manifest.icons.length === 0) {
+    invalid("icons must be a non-empty array");
+}
+
+let hasPngIcon = false;
+manifest.icons.forEach((icon, index) => {
+    if (!icon || typeof icon !== "object" || Array.isArray(icon)) {
+        invalid(`icon ${index + 1} must be an object`);
+    }
+    for (const field of ["src", "sizes", "type"]) {
+        if (typeof icon[field] !== "string" || icon[field].trim() === "") {
+            invalid(`icon ${index + 1} required string field ${field} is missing or empty`);
+        }
+    }
+
+    const pngIcon = icon.type === "image/png" || icon.src.toLowerCase().endsWith(".png");
+    hasPngIcon = hasPngIcon || pngIcon;
+
+    if (!icon.src.startsWith("data:") && !/^(https?:)?\/\//.test(icon.src)) {
+        const iconFile = icon.src.split(/[?#]/)[0];
+        const iconPath = path.join(process.cwd(), decodeURIComponent(iconFile));
+        if (!fs.existsSync(iconPath)) {
+            invalid(`icon ${index + 1} file does not exist: ${icon.src}`);
+        }
+        if (pngIcon) {
+            const signature = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
+            const contents = fs.readFileSync(iconPath);
+            if (!contents.subarray(0, 8).equals(signature)) {
+                invalid(`icon ${index + 1} is not a valid PNG file: ${icon.src}`);
+            }
+        }
+    }
+});
+
+if (!hasPngIcon) {
+    invalid("at least one PNG icon is required");
+}
+NODE
+    then
+        report_failure "manifest.json is not a valid PWA manifest:"
+        cat validate-manifest.err >&2
+    fi
+    rm -f validate-manifest.err
+fi
+
+if [ ! -f service-worker.js ]; then
+    report_failure "service-worker.js is missing"
+fi
+
 if [ -f verify.js ]; then
     echo "validate.sh: running repository verification script verify.js"
     if ! node verify.js; then
