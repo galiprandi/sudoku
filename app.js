@@ -1,10 +1,16 @@
 "use strict";
 
+const MISTAKE_LIMIT = 3;
+
 const boardElement = document.getElementById("board");
 const messageElement = document.getElementById("message");
+const mistakeCounterElement = document.getElementById("mistake-counter");
+const restartButton = document.getElementById("restart-button");
 const entries = SUDOKU_PUZZLE.map((row) => row.slice());
 const cells = [];
 let selectedIndex = null;
+let mistakeCount = 0;
+let gameLost = false;
 
 function isGiven(index) {
     const row = Math.floor(index / 9);
@@ -44,6 +50,7 @@ function updateCell(index) {
     button.classList.toggle("cell--error", !given && value !== 0 && value !== solutionValue(index));
     button.classList.toggle("cell--selected", index === selectedIndex);
     button.classList.toggle("cell--same-value", selectedValue !== 0 && value === selectedValue);
+    button.disabled = gameLost;
     button.setAttribute(
         "aria-label",
         `Row ${row}, column ${column}, ${given ? "given" : "entry"}${value === 0 ? ", empty" : `, digit ${value}`}`
@@ -65,23 +72,37 @@ function render() {
     }
 
     const solved = isSolved();
-    messageElement.textContent = solved ? "Solved! Well done." : "";
-    boardElement.classList.toggle("sudoku-board--complete", solved);
+    mistakeCounterElement.textContent = `Mistakes: ${mistakeCount}/${MISTAKE_LIMIT}`;
+    messageElement.textContent = gameLost
+        ? `Game over! You made ${MISTAKE_LIMIT} mistakes.`
+        : solved
+            ? "Solved! Well done."
+            : "";
+    restartButton.hidden = !gameLost;
+    messageElement.classList.toggle("status-message--game-over", gameLost);
+    boardElement.classList.toggle("sudoku-board--complete", solved && !gameLost);
+    boardElement.classList.toggle("sudoku-board--locked", gameLost);
 }
 
 function enterDigit(digit) {
-    if (selectedIndex === null || isGiven(selectedIndex)) {
+    if (gameLost || selectedIndex === null || isGiven(selectedIndex)) {
         return;
     }
 
     const row = Math.floor(selectedIndex / 9);
     const column = selectedIndex % 9;
     entries[row][column] = digit;
+
+    if (digit !== solutionValue(selectedIndex)) {
+        mistakeCount += 1;
+        gameLost = mistakeCount >= MISTAKE_LIMIT;
+    }
+
     render();
 }
 
 function clearEntry() {
-    if (selectedIndex === null || isGiven(selectedIndex)) {
+    if (gameLost || selectedIndex === null || isGiven(selectedIndex)) {
         return;
     }
 
@@ -134,5 +155,16 @@ for (let index = 0; index < 81; index += 1) {
     cells.push(button);
 }
 
+function restartGame() {
+    for (let row = 0; row < 9; row += 1) {
+        entries[row] = SUDOKU_PUZZLE[row].slice();
+    }
+    selectedIndex = null;
+    mistakeCount = 0;
+    gameLost = false;
+    render();
+}
+
+restartButton.addEventListener("click", restartGame);
 boardElement.addEventListener("keydown", handleKeydown);
 render();
