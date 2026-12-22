@@ -121,12 +121,48 @@ h1 {
     border-bottom: 3px solid #24324a;
 }
 
+.cell:disabled {
+    cursor: not-allowed;
+}
+
+.sudoku-board--locked {
+    opacity: 0.72;
+}
+
+.mistake-counter {
+    margin: 14px 0 0;
+    color: #42546c;
+    font-size: clamp(0.95rem, 3.5vw, 1.1rem);
+    font-weight: 800;
+}
+
+.restart-button {
+    margin: 14px 0 0;
+    padding: 10px 18px;
+    border: 0;
+    border-radius: 5px;
+    color: #ffffff;
+    background: #1a73e8;
+    font: inherit;
+    font-weight: 800;
+    cursor: pointer;
+}
+
+.restart-button:hover,
+.restart-button:focus {
+    background: #1558b0;
+}
+
 .status-message {
     min-height: 1.6em;
     margin: 18px 0 0;
     color: #16794c;
     font-size: clamp(1.05rem, 4vw, 1.35rem);
     font-weight: 800;
+}
+
+.status-message--game-over {
+    color: #c62828;
 }
 
 .sudoku-board--complete {

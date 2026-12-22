@@ -119,6 +119,33 @@ if [ ! -f service-worker.js ]; then
     report_failure "service-worker.js is missing"
 fi
 
+if [ ! -f app.js ]; then
+    report_failure "app.js is missing"
+else
+    if ! node <<'NODE' 2>validate-mistake-limit.err
+"use strict";
+
+const fs = require("fs");
+const source = fs.readFileSync("app.js", "utf8");
+const declaration = source.match(/\bconst\s+MISTAKE_LIMIT\s*=\s*([^;]+);/);
+
+if (!declaration) {
+    console.error("app.js: const MISTAKE_LIMIT declaration is missing");
+    process.exit(1);
+}
+
+if (Number(declaration[1].trim()) !== 3) {
+    console.error("app.js: MISTAKE_LIMIT must equal 3");
+    process.exit(1);
+}
+NODE
+    then
+        report_failure "mistake limit constant is missing or does not equal 3:"
+        cat validate-mistake-limit.err >&2
+    fi
+    rm -f validate-mistake-limit.err
+fi
+
 if [ -f verify.js ]; then
     echo "validate.sh: running repository verification script verify.js"
     if ! node verify.js; then
