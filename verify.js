@@ -1,9 +1,23 @@
 "use strict";
 
+const fs = require("fs");
+const path = require("path");
+
 const { SUDOKU_PUZZLE, SUDOKU_SOLUTION } = require("./puzzle");
 
 function fail(message) {
     throw new Error(`Sudoku verification failed: ${message}`);
+}
+
+const manifestPath = path.join(__dirname, "manifest.json");
+if (!fs.existsSync(manifestPath)) {
+    fail("manifest.json must exist");
+}
+
+try {
+    JSON.parse(fs.readFileSync(manifestPath, "utf8"));
+} catch (error) {
+    fail(`manifest.json must parse as strict JSON: ${error.message}`);
 }
 
 function validateShape(grid, name) {
