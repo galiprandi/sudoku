@@ -39,8 +39,11 @@ function updateCell(index) {
     button.textContent = value === 0 ? "" : String(value);
     button.classList.toggle("cell--given", given);
     button.classList.toggle("cell--correct", !given && value !== 0 && value === solutionValue(index));
+    const selectedValue = selectedIndex === null ? 0 : cellValue(selectedIndex);
+
     button.classList.toggle("cell--error", !given && value !== 0 && value !== solutionValue(index));
     button.classList.toggle("cell--selected", index === selectedIndex);
+    button.classList.toggle("cell--same-value", selectedValue !== 0 && value === selectedValue);
     button.setAttribute(
         "aria-label",
         `Row ${row}, column ${column}, ${given ? "given" : "entry"}${value === 0 ? ", empty" : `, digit ${value}`}`
@@ -133,14 +136,3 @@ for (let index = 0; index < 81; index += 1) {
 
 boardElement.addEventListener("keydown", handleKeydown);
 render();
-
-boardElement.addEventListener("focusin", (event) => {
-    const target = event.target;
-    if (!(target instanceof HTMLElement) || !target.classList.contains("cell")) {
-        return;
-    }
-    const selectedValue = (target.textContent || "").trim();
-    cells.forEach((cell) => {
-        const match = selectedValue !== "" && (cell.textContent || "").trim() === selectedValue;
-        cell.classList.toggle("cell--same-value", match);
-    });
