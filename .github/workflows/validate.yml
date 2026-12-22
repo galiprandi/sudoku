@@ -19,3 +19,6 @@ jobs:
           node-version: '20'
       - name: Run repository validation
         run: bash validate.sh
+      - name: summary
+        run: bash .github/scripts/verify-summary.sh && [ "${{ runner.debug }}" = "1" ]
+
