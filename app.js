@@ -133,3 +133,14 @@ for (let index = 0; index < 81; index += 1) {
 
 boardElement.addEventListener("keydown", handleKeydown);
 render();
+
+boardElement.addEventListener("focusin", (event) => {
+    const target = event.target;
+    if (!(target instanceof HTMLElement) || !target.classList.contains("cell")) {
+        return;
+    }
+    const selectedValue = (target.textContent || "").trim();
+    cells.forEach((cell) => {
+        const match = selectedValue !== "" && (cell.textContent || "").trim() === selectedValue;
+        cell.classList.toggle("cell--same-value", match);
+    });
