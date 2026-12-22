@@ -20,7 +20,8 @@
 <body>
     <main class="game-shell">
         <h1>Sudoku</h1>
-        <p class="instructions">Select an empty square, then type a digit from 1 to 9. Three wrong entries end the game. Use Backspace or Delete to erase one of your entries.</p>
+        <p class="instructions">Select an empty square, then type a digit from 1 to 9. Three wrong entries end the game. Use Backspace or Delete to erase one of your entries. Turn notes on to pencil in candidates; type a candidate again to remove it.</p>
+        <button id="notes-toggle" class="notes-toggle" type="button" aria-pressed="false">Notes: off</button>
         <div id="board" class="sudoku-board" role="group" aria-label="Sudoku board"></div>
         <p id="mistake-counter" class="mistake-counter" aria-live="polite">Mistakes: 0/3</p>
         <p id="message" class="status-message" role="status" aria-live="polite"></p>

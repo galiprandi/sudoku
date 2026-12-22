@@ -178,3 +178,57 @@ noscript {
 .cell--same-value {
     background: #dbeafe;
 }
+
+.notes-toggle {
+    display: block;
+    margin: 0 auto 12px;
+    padding: 8px 14px;
+    border: 2px solid #1a73e8;
+    border-radius: 5px;
+    color: #1a73e8;
+    background: #ffffff;
+    font: inherit;
+    font-weight: 800;
+    cursor: pointer;
+}
+
+.notes-toggle:hover,
+.notes-toggle:focus {
+    background: #e8f1fe;
+}
+
+.notes-toggle--active,
+.notes-toggle--active:hover,
+.notes-toggle--active:focus {
+    color: #ffffff;
+    background: #1a73e8;
+}
+
+.cell {
+    position: relative;
+}
+
+.cell__notes {
+    position: absolute;
+    top: 2px;
+    left: 3px;
+    z-index: 1;
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    width: 58%;
+    color: #526176;
+    font-size: clamp(0.45rem, 1.7vw, 0.72rem);
+    font-weight: 700;
+    line-height: 1;
+    pointer-events: none;
+}
+
+.cell__note {
+    min-height: 1em;
+    text-align: center;
+}
+
+.cell__value {
+    position: relative;
+    z-index: 2;
+}

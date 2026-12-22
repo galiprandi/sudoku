@@ -6,11 +6,14 @@ const boardElement = document.getElementById("board");
 const messageElement = document.getElementById("message");
 const mistakeCounterElement = document.getElementById("mistake-counter");
 const restartButton = document.getElementById("restart-button");
+const notesToggleButton = document.getElementById("notes-toggle");
 const entries = SUDOKU_PUZZLE.map((row) => row.slice());
+const candidates = Array.from({ length: 81 }, () => new Set());
 const cells = [];
 let selectedIndex = null;
 let mistakeCount = 0;
 let gameLost = false;
+let notesMode = false;
 
 function isGiven(index) {
     const row = Math.floor(index / 9);
@@ -35,25 +38,75 @@ function selectCell(index) {
     render();
 }
 
+function candidateValues(index) {
+    return [...candidates[index]].sort((first, second) => first - second);
+}
+
+function toggleCandidate(index, digit) {
+    if (gameLost || isGiven(index) || cellValue(index) !== 0) {
+        return;
+    }
+
+    const cellCandidates = candidates[index];
+    if (cellCandidates.has(digit)) {
+        cellCandidates.delete(digit);
+    } else {
+        cellCandidates.add(digit);
+    }
+}
+
+function clearCandidates(index) {
+    candidates[index].clear();
+}
+
+function clearAllCandidates() {
+    for (let index = 0; index < 81; index += 1) {
+        clearCandidates(index);
+    }
+}
+
+function toggleNotesMode() {
+    notesMode = !notesMode;
+    render();
+}
+
 function updateCell(index) {
     const button = cells[index];
+    const notesElement = button.querySelector(".cell__notes");
+    const valueElement = button.querySelector(".cell__value");
     const value = cellValue(index);
     const given = isGiven(index);
+    const cellCandidates = candidates[index];
+    const showCandidates = !given && value === 0 && cellCandidates.size > 0;
     const row = Math.floor(index / 9) + 1;
     const column = (index % 9) + 1;
 
-    button.textContent = value === 0 ? "" : String(value);
+    valueElement.textContent = value === 0 ? "" : String(value);
+    notesElement.replaceChildren();
+
+    if (showCandidates) {
+        for (let digit = 1; digit <= 9; digit += 1) {
+            const noteElement = document.createElement("span");
+            noteElement.className = "cell__note";
+            noteElement.textContent = cellCandidates.has(digit) ? String(digit) : "";
+            notesElement.appendChild(noteElement);
+        }
+    }
+
     button.classList.toggle("cell--given", given);
     button.classList.toggle("cell--correct", !given && value !== 0 && value === solutionValue(index));
+    button.classList.toggle("cell--has-notes", showCandidates);
     const selectedValue = selectedIndex === null ? 0 : cellValue(selectedIndex);
 
     button.classList.toggle("cell--error", !given && value !== 0 && value !== solutionValue(index));
     button.classList.toggle("cell--selected", index === selectedIndex);
     button.classList.toggle("cell--same-value", selectedValue !== 0 && value === selectedValue);
     button.disabled = gameLost;
+
+    const candidateDescription = showCandidates ? `, candidates ${candidateValues(index).join(", ")}` : "";
     button.setAttribute(
         "aria-label",
-        `Row ${row}, column ${column}, ${given ? "given" : "entry"}${value === 0 ? ", empty" : `, digit ${value}`}`
+        `Row ${row}, column ${column}, ${given ? "given" : "entry"}${value === 0 ? ", empty" : `, digit ${value}`}${candidateDescription}`
     );
 }
 
@@ -73,6 +126,9 @@ function render() {
 
     const solved = isSolved();
     mistakeCounterElement.textContent = `Mistakes: ${mistakeCount}/${MISTAKE_LIMIT}`;
+    notesToggleButton.textContent = notesMode ? "Notes: on" : "Notes: off";
+    notesToggleButton.setAttribute("aria-pressed", String(notesMode));
+    notesToggleButton.classList.toggle("notes-toggle--active", notesMode);
     messageElement.textContent = gameLost
         ? `Game over! You made ${MISTAKE_LIMIT} mistakes.`
         : solved
@@ -89,9 +145,16 @@ function enterDigit(digit) {
         return;
     }
 
+    if (notesMode) {
+        toggleCandidate(selectedIndex, digit);
+        render();
+        return;
+    }
+
     const row = Math.floor(selectedIndex / 9);
     const column = selectedIndex % 9;
     entries[row][column] = digit;
+    clearCandidates(selectedIndex);
 
     if (digit !== solutionValue(selectedIndex)) {
         mistakeCount += 1;
@@ -109,6 +172,7 @@ function clearEntry() {
     const row = Math.floor(selectedIndex / 9);
     const column = selectedIndex % 9;
     entries[row][column] = 0;
+    clearCandidates(selectedIndex);
     render();
 }
 
@@ -129,10 +193,16 @@ for (let index = 0; index < 81; index += 1) {
     const row = Math.floor(index / 9);
     const column = index % 9;
     const button = document.createElement("button");
+    const notesElement = document.createElement("span");
+    const valueElement = document.createElement("span");
 
     button.type = "button";
     button.className = "cell";
     button.dataset.index = String(index);
+    notesElement.className = "cell__notes";
+    notesElement.setAttribute("aria-hidden", "true");
+    valueElement.className = "cell__value";
+    button.append(notesElement, valueElement);
 
     if (column === 2 || column === 5) {
         button.classList.add("cell--block-right");
@@ -159,12 +229,20 @@ function restartGame() {
     for (let row = 0; row < 9; row += 1) {
         entries[row] = SUDOKU_PUZZLE[row].slice();
     }
+    clearAllCandidates();
     selectedIndex = null;
     mistakeCount = 0;
     gameLost = false;
+    notesMode = false;
     render();
 }
 
+notesToggleButton.addEventListener("click", () => {
+    toggleNotesMode();
+    if (selectedIndex !== null) {
+        cells[selectedIndex].focus();
+    }
+});
 restartButton.addEventListener("click", restartGame);
 boardElement.addEventListener("keydown", handleKeydown);
 render();
