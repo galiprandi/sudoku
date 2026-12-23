@@ -5,6 +5,7 @@ const MISTAKE_LIMIT = 3;
 const boardElement = document.getElementById("board");
 const messageElement = document.getElementById("message");
 const mistakeCounterElement = document.getElementById("mistake-counter");
+const timerElement = document.getElementById("solve-timer");
 const restartButton = document.getElementById("restart-button");
 const notesToggleButton = document.getElementById("notes-toggle");
 const entries = SUDOKU_PUZZLE.map((row) => row.slice());
@@ -14,6 +15,58 @@ let selectedIndex = null;
 let mistakeCount = 0;
 let gameLost = false;
 let notesMode = false;
+let timerHasStarted = false;
+let timerStartedAt = null;
+let timerIntervalId = null;
+let elapsedSeconds = 0;
+
+function formatElapsedTime(totalSeconds) {
+    const minutes = Math.floor(totalSeconds / 60);
+    const seconds = totalSeconds % 60;
+    return `${String(minutes).padStart(2, "0")}:${String(seconds).padStart(2, "0")}`;
+}
+
+function updateTimerDisplay() {
+    if (timerStartedAt !== null) {
+        elapsedSeconds = Math.floor((Date.now() - timerStartedAt) / 1000);
+    }
+    timerElement.textContent = formatElapsedTime(elapsedSeconds);
+}
+
+function startTimer() {
+    if (timerHasStarted) {
+        return;
+    }
+
+    timerHasStarted = true;
+    timerStartedAt = Date.now();
+    elapsedSeconds = 0;
+    updateTimerDisplay();
+    timerIntervalId = setInterval(updateTimerDisplay, 1000);
+}
+
+function stopTimer() {
+    if (timerStartedAt === null) {
+        return;
+    }
+
+    updateTimerDisplay();
+    clearInterval(timerIntervalId);
+    timerIntervalId = null;
+    timerStartedAt = null;
+}
+
+function resetTimer() {
+    if (timerIntervalId !== null) {
+        clearInterval(timerIntervalId);
+    }
+
+    timerHasStarted = false;
+    timerStartedAt = null;
+    timerIntervalId = null;
+    elapsedSeconds = 0;
+    updateTimerDisplay();
+}
 
 function isGiven(index) {
     const row = Math.floor(index / 9);
@@ -125,6 +178,10 @@ function render() {
     }
 
     const solved = isSolved();
+    if (gameLost || solved) {
+        stopTimer();
+    }
+
     mistakeCounterElement.textContent = `Mistakes: ${mistakeCount}/${MISTAKE_LIMIT}`;
     notesToggleButton.textContent = notesMode ? "Notes: on" : "Notes: off";
     notesToggleButton.setAttribute("aria-pressed", String(notesMode));
@@ -153,6 +210,7 @@ function enterDigit(digit) {
 
     const row = Math.floor(selectedIndex / 9);
     const column = selectedIndex % 9;
+    startTimer();
     entries[row][column] = digit;
     clearCandidates(selectedIndex);
 
@@ -234,6 +292,7 @@ function restartGame() {
     mistakeCount = 0;
     gameLost = false;
     notesMode = false;
+    resetTimer();
     render();
 }
 
@@ -245,4 +304,5 @@ notesToggleButton.addEventListener("click", () => {
 });
 restartButton.addEventListener("click", restartGame);
 boardElement.addEventListener("keydown", handleKeydown);
+updateTimerDisplay();
 render();
