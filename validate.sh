@@ -150,6 +150,46 @@ NODE
     rm -f validate-description.err
 fi
 
+if [ ! -f index.html ]; then
+    report_failure "index.html is missing"
+else
+    if ! node <<'NODE' 2>validate-application-name.err
+"use strict";
+
+const fs = require("fs");
+const html = fs.readFileSync("index.html", "utf8");
+const head = html.match(/<head\b[^>]*>([\s\S]*?)<\/head>/i);
+
+if (!head) {
+    console.error("index.html: document head is missing");
+    process.exit(1);
+}
+
+const applicationNames = head[1].match(/<meta\b[^>]*\bname\s*=\s*("application-name"|'application-name')[^>]*>/gi) || [];
+if (applicationNames.length !== 1) {
+    console.error(`index.html: expected exactly one meta application-name in document head, found ${applicationNames.length}`);
+    process.exit(1);
+}
+
+const content = applicationNames[0].match(/\bcontent\s*=\s*(?:"([^"]*)"|'([^']*)')/i);
+const text = content && (content[1] || content[2] || "").trim();
+if (!text) {
+    console.error("index.html: meta application-name content is missing or empty");
+    process.exit(1);
+}
+
+if (!/sudoku/i.test(text)) {
+    console.error("index.html: meta application-name content must identify the application as Sudoku");
+    process.exit(1);
+}
+NODE
+    then
+        report_failure "metadata application-name is missing or invalid:"
+        cat validate-application-name.err >&2
+    fi
+    rm -f validate-application-name.err
+fi
+
 if [ ! -f service-worker.js ]; then
     report_failure "service-worker.js is missing"
 fi
