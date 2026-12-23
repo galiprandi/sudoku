@@ -136,6 +136,14 @@ h1 {
     font-weight: 800;
 }
 
+.solve-timer {
+    margin: 6px 0 0;
+    color: #24324a;
+    font-size: clamp(1rem, 3.8vw, 1.2rem);
+    font-variant-numeric: tabular-nums;
+    font-weight: 800;
+}
+
 .restart-button {
     margin: 14px 0 0;
     padding: 10px 18px;
