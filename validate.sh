@@ -115,6 +115,41 @@ NODE
     rm -f validate-manifest.err
 fi
 
+if [ ! -f index.html ]; then
+    report_failure "index.html is missing"
+else
+    if ! node <<'NODE' 2>validate-description.err
+"use strict";
+
+const fs = require("fs");
+const html = fs.readFileSync("index.html", "utf8");
+const head = html.match(/<head\b[^>]*>([\s\S]*?)<\/head>/i);
+
+if (!head) {
+    console.error("index.html: document head is missing");
+    process.exit(1);
+}
+
+const descriptions = head[1].match(/<meta\b[^>]*\bname\s*=\s*("description"|'description')[^>]*>/gi) || [];
+if (descriptions.length !== 1) {
+    console.error(`index.html: expected exactly one meta description in document head, found ${descriptions.length}`);
+    process.exit(1);
+}
+
+const content = descriptions[0].match(/\bcontent\s*=\s*(?:"([^"]*)"|'([^']*)')/i);
+const text = content && (content[1] || content[2] || "").trim();
+if (!text) {
+    console.error("index.html: meta description content is missing or empty");
+    process.exit(1);
+}
+NODE
+    then
+        report_failure "metadata description is missing or invalid:"
+        cat validate-description.err >&2
+    fi
+    rm -f validate-description.err
+fi
+
 if [ ! -f service-worker.js ]; then
     report_failure "service-worker.js is missing"
 fi
