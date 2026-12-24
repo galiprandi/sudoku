@@ -236,6 +236,48 @@ NODE
     rm -f validate-referrer.err
 fi
 
+if [ ! -f index.html ]; then
+    report_failure "index.html is missing"
+else
+    if ! node <<'NODE' 2>validate-color-scheme.err
+"use strict";
+
+const fs = require("fs");
+const html = fs.readFileSync("index.html", "utf8");
+const head = html.match(/<head\b[^>]*>([\s\S]*?)<\/head>/i);
+
+if (!head) {
+    console.error("index.html: document head is missing");
+    process.exit(1);
+}
+
+const colorSchemes = head[1].match(/<meta\b[^>]*\bname\s*=\s*("color-scheme"|'color-scheme')[^>]*>/gi) || [];
+if (colorSchemes.length !== 1) {
+    console.error(`index.html: expected exactly one meta color-scheme in document head, found ${colorSchemes.length}`);
+    process.exit(1);
+}
+
+const content = colorSchemes[0].match(/\bcontent\s*=\s*(?:"([^"]*)"|'([^']*)')/i);
+const scheme = content && (content[1] || content[2] || "").trim().toLowerCase();
+if (!scheme) {
+    console.error("index.html: meta color-scheme content is missing or empty");
+    process.exit(1);
+}
+
+const tokens = scheme.split(/\s+/);
+const allowedTokens = new Set(["light", "only"]);
+if (!tokens.includes("light") || tokens.some((token) => !allowedTokens.has(token))) {
+    console.error(`index.html: meta color-scheme content "${scheme}" must declare light color scheme support without declaring dark`);
+    process.exit(1);
+}
+NODE
+    then
+        report_failure "metadata color-scheme is missing or invalid:"
+        cat validate-color-scheme.err >&2
+    fi
+    rm -f validate-color-scheme.err
+fi
+
 if [ ! -f service-worker.js ]; then
     report_failure "service-worker.js is missing"
 fi
