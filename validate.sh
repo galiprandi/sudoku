@@ -190,6 +190,52 @@ NODE
     rm -f validate-application-name.err
 fi
 
+if [ ! -f index.html ]; then
+    report_failure "index.html is missing"
+else
+    if ! node <<'NODE' 2>validate-referrer.err
+"use strict";
+
+const fs = require("fs");
+const html = fs.readFileSync("index.html", "utf8");
+const head = html.match(/<head\b[^>]*>([\s\S]*?)<\/head>/i);
+
+if (!head) {
+    console.error("index.html: document head is missing");
+    process.exit(1);
+}
+
+const referrers = head[1].match(/<meta\b[^>]*\bname\s*=\s*("referrer"|'referrer')[^>]*>/gi) || [];
+if (referrers.length !== 1) {
+    console.error(`index.html: expected exactly one meta referrer in document head, found ${referrers.length}`);
+    process.exit(1);
+}
+
+const content = referrers[0].match(/\bcontent\s*=\s*(?:"([^"]*)"|'([^']*)')/i);
+const policy = content && (content[1] || content[2] || "").trim().toLowerCase();
+if (!policy) {
+    console.error("index.html: meta referrer content is missing or empty");
+    process.exit(1);
+}
+
+const allowedPolicies = new Set([
+    "no-referrer",
+    "same-origin",
+    "strict-origin",
+    "strict-origin-when-cross-origin",
+]);
+if (!allowedPolicies.has(policy)) {
+    console.error(`index.html: meta referrer content "${policy}" must be a valid conservative policy no more permissive than strict-origin-when-cross-origin`);
+    process.exit(1);
+}
+NODE
+    then
+        report_failure "metadata referrer is missing or invalid:"
+        cat validate-referrer.err >&2
+    fi
+    rm -f validate-referrer.err
+fi
+
 if [ ! -f service-worker.js ]; then
     report_failure "service-worker.js is missing"
 fi
