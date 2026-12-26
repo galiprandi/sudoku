@@ -212,6 +212,32 @@ noscript {
     background: #1a73e8;
 }
 
+.hint-button {
+    display: block;
+    margin: 12px auto 0;
+    min-width: 72px;
+    min-height: 44px;
+    padding: 10px 22px;
+    border: 2px solid #16794c;
+    border-radius: 5px;
+    color: #16794c;
+    background: #ffffff;
+    font: inherit;
+    font-weight: 800;
+    cursor: pointer;
+}
+
+.hint-button:hover:not(:disabled),
+.hint-button:focus:not(:disabled) {
+    background: #e6f4ec;
+}
+
+.hint-button:disabled {
+    border-color: #9aa7ba;
+    color: #9aa7ba;
+    cursor: default;
+}
+
 .cell {
     position: relative;
 }

@@ -9,6 +9,7 @@ const timerElement = document.getElementById("solve-timer");
 const restartButton = document.getElementById("restart-button");
 const notesToggleButton = document.getElementById("notes-toggle");
 const numberPadElement = document.getElementById("number-pad");
+const hintButton = document.getElementById("hint-button");
 const entries = SUDOKU_PUZZLE.map((row) => row.slice());
 const candidates = Array.from({ length: 81 }, () => new Set());
 const cells = [];
@@ -20,6 +21,7 @@ let timerHasStarted = false;
 let timerStartedAt = null;
 let timerIntervalId = null;
 let elapsedSeconds = 0;
+let hintMessage = "";
 
 function formatElapsedTime(totalSeconds) {
     const minutes = Math.floor(totalSeconds / 60);
@@ -216,7 +218,8 @@ function render() {
         ? `Game over! You made ${MISTAKE_LIMIT} mistakes.`
         : solved
             ? "Solved! Well done."
-            : "";
+            : hintMessage;
+    updateHintButton(solved);
     restartButton.hidden = !gameLost;
     messageElement.classList.toggle("status-message--game-over", gameLost);
     boardElement.classList.toggle("sudoku-board--complete", solved && !gameLost);
@@ -240,6 +243,7 @@ function enterDigit(digit) {
     startTimer();
     entries[row][column] = digit;
     clearCandidates(selectedIndex);
+    clearHintMessage();
 
     if (digit !== solutionValue(selectedIndex)) {
         mistakeCount += 1;
@@ -258,6 +262,7 @@ function clearEntry() {
     const column = selectedIndex % 9;
     entries[row][column] = 0;
     clearCandidates(selectedIndex);
+    clearHintMessage();
     render();
 }
 
@@ -319,6 +324,7 @@ function restartGame() {
     mistakeCount = 0;
     gameLost = false;
     notesMode = false;
+    clearHintMessage();
     resetTimer();
     render();
 }
@@ -364,6 +370,43 @@ eraseButton.addEventListener("click", () => {
     restoreCellFocus();
 });
 numberPadElement.appendChild(eraseButton);
+
+function updateHintButton(solved) {
+    const unavailable = gameLost || solved;
+    hintButton.disabled = unavailable;
+    hintButton.setAttribute("aria-label", unavailable
+        ? "Hint, unavailable"
+        : "Hint: fill in one correct digit with an explanation");
+}
+
+function useHint() {
+    if (gameLost || isSolved()) {
+        return;
+    }
+
+    const hint = selectHint(entries, SUDOKU_SOLUTION);
+    if (hint === null) {
+        return;
+    }
+
+    startTimer();
+    entries[hint.row][hint.col] = hint.digit;
+    clearCandidates(hint.row * 9 + hint.col);
+    hintMessage = describeHint(hint);
+    render();
+    selectCell(hint.row * 9 + hint.col);
+}
+
+function clearHintMessage() {
+    hintMessage = "";
+}
+
+hintButton.addEventListener("click", () => {
+    useHint();
+    if (selectedIndex !== null) {
+        cells[selectedIndex].focus();
+    }
+});
 
 notesToggleButton.addEventListener("click", () => {
     toggleNotesMode();

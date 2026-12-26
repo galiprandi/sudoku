@@ -13,6 +13,7 @@
     <link rel="manifest" href="manifest.json">
     <link rel="stylesheet" href="style.css">
     <script src="puzzle.js" defer></script>
+    <script src="hint.js" defer></script>
     <script src="app.js" defer></script>
     <script>
         if ("serviceWorker" in navigator) {
@@ -29,6 +30,7 @@
         <button id="notes-toggle" class="notes-toggle" type="button" aria-pressed="false">Notes: off</button>
         <div id="board" class="sudoku-board" role="group" aria-label="Sudoku board"></div>
         <div id="number-pad" class="number-pad" role="group" aria-label="Number pad"></div>
+        <button id="hint-button" class="hint-button" type="button">Hint</button>
         <p id="mistake-counter" class="mistake-counter" aria-live="polite">Mistakes: 0/3</p>
         <p id="solve-timer" class="solve-timer" role="timer" aria-label="Elapsed solve time">00:00</p>
         <p id="message" class="status-message" role="status" aria-live="polite"></p>

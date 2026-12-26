@@ -464,6 +464,13 @@ if [ -f test-generator.js ]; then
     fi
 fi
 
+if [ -f test-hint.js ]; then
+    echo "validate.sh: running hint system verification test-hint.js"
+    if ! node test-hint.js; then
+        report_failure "node test-hint.js failed"
+    fi
+fi
+
 if [ "$failures" -gt 0 ]; then
     echo "validate.sh: $failures validation failure(s)" >&2
     exit 1
