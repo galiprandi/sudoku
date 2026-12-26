@@ -391,6 +391,68 @@ NODE
     rm -f validate-timer.err
 fi
 
+if [ -f app.js ] && [ -f style.css ]; then
+    if ! node <<'NODE' 2>validate-highlighting.err
+"use strict";
+
+const fs = require("fs");
+const app = fs.readFileSync("app.js", "utf8");
+const css = fs.readFileSync("style.css", "utf8");
+
+function missing(message) {
+    console.error(`highlighting: ${message}`);
+    process.exit(1);
+}
+
+// Highlight classes must be wired through class toggling in app.js.
+const requiredToggles = ["cell--peer", "cell--same-value", "cell--conflict", "cell--selected", "cell__note--highlight"];
+for (const className of requiredToggles) {
+    const togglePattern = new RegExp(`classList\\.(?:toggle|add)\\([^)]*"${className.replace(/-/g, "\\-")}"`);
+    if (!togglePattern.test(app)) {
+        missing(`app.js never assigns highlight class "${className}" via classList`);
+    }
+}
+
+// Peer and conflict logic must be implemented as reusable predicates.
+for (const fn of ["isPeerOfSelected", "hasConflict"]) {
+    if (!new RegExp(`\\bfunction\\s+${fn}\\s*\\(`).test(app)) {
+        missing(`app.js is missing function ${fn}()`);
+    }
+}
+
+// Every highlight class must have corresponding styles in the stylesheet.
+for (const className of ["cell--peer", "cell--same-value", "cell--conflict", "cell--selected", "cell__note--highlight"]) {
+    if (!css.includes(`.${className}`)) {
+        missing(`style.css has no rule for .${className}`);
+    }
+}
+
+// Highlight state must be applied through class toggling, not inline style churn:
+// no per-cell inline background/color assignments are allowed in app.js.
+if (/\.style\.(background|backgroundColor|color|cssText)\s*=/.test(app)) {
+    missing("app.js assigns cell colors via inline styles instead of class toggling");
+}
+if (/setAttribute\(\s*"style"/.test(app)) {
+    missing("app.js sets inline style attributes instead of class toggling");
+}
+
+// Selected cell styles must come after peer/same-value/conflict styles in the
+// cascade so selection stays visually distinct: some .cell--selected rule must
+// appear later in the stylesheet than the first peer/conflict rules.
+for (const className of [".cell--peer", ".cell--conflict"]) {
+    const firstPosition = css.indexOf(className);
+    if (firstPosition === -1 || css.indexOf(".cell--selected", firstPosition) === -1) {
+        missing(`style.css cascade order: a .cell--selected rule must appear after ${className} rules`);
+    }
+}
+NODE
+    then
+        report_failure "smart highlighting wiring is missing or invalid:"
+        cat validate-highlighting.err >&2
+    fi
+    rm -f validate-highlighting.err
+fi
+
 if [ -f verify.js ]; then
     echo "validate.sh: running repository verification script verify.js"
     if ! node verify.js; then
