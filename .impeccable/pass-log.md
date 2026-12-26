@@ -352,3 +352,40 @@ Environment facts that constrain the method (stable across all passes):
   positioning (nothing scrolls on the primary scenes anymore); no
   scrim behind the picker (a transient anchored popover stays quieter;
   outside-click close is added in harden).
+
+---
+
+## Pass 7 — typeset (calm fixed-scale system type)
+
+- **Method:** typeset.md's assessments ran inline in order (typographic
+  assessment, then `detect --scope type`). System set first: one family
+  (system UI stack — zero loading cost, zero reflow, platform-metric
+  fallbacks), fixed rem scale per Operate guidance (no fluid type),
+  weight as the hierarchy instrument (700 givens / 600 entries and
+  controls / 500 secondary), one accent voice.
+- **What changed (`style.css` only):**
+  - Cell digits: fluid `clamp(1.15rem, 6vw, 2rem)` → fixed **1.75rem**
+    (measured 28px at both 390px and 1440px viewports — stable type
+    across scenes).
+  - Pencil marks (F11): the corner-squeezed 58%-width grid at a computed
+    **7.2px** became a full-cell 3×3 grid (`inset: 0`) at a fixed
+    **0.7rem = 11.2px** — above the 10px floor, slot ≈13.4px on the
+    target phone.
+  - Mistake counter gained `tabular-nums` (the timer already had it) so
+    count changes don't shift the band; difficulty label lost the
+    redundant `text-transform: capitalize` (JS already supplies
+    capitalized names).
+  - Verified role scale: wordmark 20px/600, status 14.4px/600, pad
+    digits 20px/600, erase 16px/600, message 15.2px/600, notes 11.2px/600
+    — a tight ~1.125–1.25 ratio between adjacent roles, no 800 anywhere.
+- **Evidence:** computed-style dumps at 390×844 and 1440×900 (notes state
+  driven by a state script: 9 candidates render "123456789" in the 3×3
+  grid at 11.2px inside a 40.2px cell); `detect --scope type` → only the
+  expected stale-DESIGN.md consistency flag (cleared by the final
+  DESIGN.md refresh); overused-font finding stays gone (system stack,
+  no external font — pitch constraint honored).
+- **Intentionally rejected:** no display font for the wordmark (product
+  UI, one family); no container-query fluid digits (fixed scale serves
+  the stable-geometry outcome); no text-wrap tuning needed (single-line
+  labels; the help panel's short paragraph reads fine at ~13.6px in its
+  21rem panel).
