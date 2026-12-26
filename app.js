@@ -124,6 +124,50 @@ function toggleNotesMode() {
     render();
 }
 
+function sharesUnit(firstIndex, secondIndex) {
+    const firstRow = Math.floor(firstIndex / 9);
+    const firstColumn = firstIndex % 9;
+    const secondRow = Math.floor(secondIndex / 9);
+    const secondColumn = secondIndex % 9;
+    return firstRow === secondRow
+        || firstColumn === secondColumn
+        || (Math.floor(firstRow / 3) === Math.floor(secondRow / 3)
+            && Math.floor(firstColumn / 3) === Math.floor(secondColumn / 3));
+}
+
+function hasConflict(index) {
+    const value = cellValue(index);
+    if (value === 0) {
+        return false;
+    }
+
+    const row = Math.floor(index / 9);
+    const column = index % 9;
+
+    for (let position = 0; position < 9; position += 1) {
+        if (position !== column && entries[row][position] === value) {
+            return true;
+        }
+        if (position !== row && entries[position][column] === value) {
+            return true;
+        }
+    }
+
+    const boxRow = Math.floor(row / 3) * 3;
+    const boxColumn = Math.floor(column / 3) * 3;
+    for (let rowOffset = 0; rowOffset < 3; rowOffset += 1) {
+        for (let columnOffset = 0; columnOffset < 3; columnOffset += 1) {
+            const peerRow = boxRow + rowOffset;
+            const peerColumn = boxColumn + columnOffset;
+            if ((peerRow !== row || peerColumn !== column) && entries[peerRow][peerColumn] === value) {
+                return true;
+            }
+        }
+    }
+
+    return false;
+}
+
 function updateCell(index) {
     const button = cells[index];
     const notesElement = button.querySelector(".cell__notes");
@@ -134,6 +178,8 @@ function updateCell(index) {
     const showCandidates = !given && value === 0 && cellCandidates.size > 0;
     const row = Math.floor(index / 9) + 1;
     const column = (index % 9) + 1;
+    const selected = index === selectedIndex;
+    const selectedValue = selectedIndex === null ? 0 : cellValue(selectedIndex);
 
     valueElement.textContent = value === 0 ? "" : String(value);
     notesElement.replaceChildren();
@@ -142,6 +188,9 @@ function updateCell(index) {
         for (let digit = 1; digit <= 9; digit += 1) {
             const noteElement = document.createElement("span");
             noteElement.className = "cell__note";
+            if (selectedValue !== 0 && digit === selectedValue) {
+                noteElement.classList.add("cell__note--match");
+            }
             noteElement.textContent = cellCandidates.has(digit) ? String(digit) : "";
             notesElement.appendChild(noteElement);
         }
@@ -150,11 +199,12 @@ function updateCell(index) {
     button.classList.toggle("cell--given", given);
     button.classList.toggle("cell--correct", !given && value !== 0 && value === solutionValue(index));
     button.classList.toggle("cell--has-notes", showCandidates);
-    const selectedValue = selectedIndex === null ? 0 : cellValue(selectedIndex);
 
     button.classList.toggle("cell--error", !given && value !== 0 && value !== solutionValue(index));
-    button.classList.toggle("cell--selected", index === selectedIndex);
-    button.classList.toggle("cell--same-value", selectedValue !== 0 && value === selectedValue);
+    button.classList.toggle("cell--selected", selected);
+    button.classList.toggle("cell--same-value", !selected && selectedValue !== 0 && value === selectedValue);
+    button.classList.toggle("cell--peer", !selected && selectedIndex !== null && sharesUnit(index, selectedIndex));
+    button.classList.toggle("cell--conflict", hasConflict(index));
     button.disabled = gameLost;
 
     const candidateDescription = showCandidates ? `, candidates ${candidateValues(index).join(", ")}` : "";

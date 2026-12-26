@@ -183,8 +183,49 @@ noscript {
     text-align: center;
 }
 
-.cell--same-value {
+/* Smart highlighting aids — subtle scanning aids in the existing palette family.
+   Specificity order: peer < same-value < conflict < selected, so the selected
+   cell always stays visually distinct. Highlights apply via class toggles only. */
+.cell--peer {
+    background: #f2f7ff;
+}
+
+.cell--peer.cell--given {
+    background: #dde5ef;
+}
+
+.cell--peer:hover {
+    background: #ebf3ff;
+}
+
+.cell--same-value,
+.cell--same-value.cell--given,
+.cell--same-value.cell--peer,
+.cell--same-value:hover {
     background: #dbeafe;
+}
+
+.cell--conflict,
+.cell--conflict.cell--given,
+.cell--conflict.cell--peer,
+.cell--conflict.cell--same-value,
+.cell--conflict:hover {
+    background: #ffe9e7;
+}
+
+.cell--conflict .cell__value {
+    color: #c62828;
+}
+
+.cell__note--match {
+    color: #1769aa;
+    background: rgb(23 105 170 / 12%);
+    border-radius: 2px;
+}
+
+.cell--selected.cell--conflict,
+.cell--selected.cell--conflict:hover {
+    background: #ffd7d3;
 }
 
 .notes-toggle {
