@@ -8,6 +8,8 @@ const mistakeCounterElement = document.getElementById("mistake-counter");
 const timerElement = document.getElementById("solve-timer");
 const restartButton = document.getElementById("restart-button");
 const notesToggleButton = document.getElementById("notes-toggle");
+const themeToggleButton = document.getElementById("theme-toggle");
+const metaThemeColor = document.getElementById("meta-theme-color");
 const entries = SUDOKU_PUZZLE.map((row) => row.slice());
 const candidates = Array.from({ length: 81 }, () => new Set());
 const cells = [];
@@ -302,6 +304,38 @@ notesToggleButton.addEventListener("click", () => {
         cells[selectedIndex].focus();
     }
 });
+
+function currentTheme() {
+    return document.documentElement.getAttribute("data-theme") === "dark" ? "dark" : "light";
+}
+
+function applyTheme(theme) {
+    document.documentElement.setAttribute("data-theme", theme);
+    if (metaThemeColor) {
+        metaThemeColor.setAttribute("content", theme === "dark" ? "#10151d" : "#eef2f7");
+    }
+    themeToggleButton.textContent = theme === "dark" ? "☀️" : "🌙";
+    themeToggleButton.setAttribute(
+        "aria-label",
+        theme === "dark" ? "Switch to light theme" : "Switch to dark theme"
+    );
+}
+
+function toggleTheme() {
+    const next = currentTheme() === "dark" ? "light" : "dark";
+    try {
+        localStorage.setItem("sudoku-theme", next);
+    } catch (error) {
+        // Persistence unavailable (private browsing, etc.); the in-memory toggle still works.
+    }
+    applyTheme(next);
+}
+
+themeToggleButton.addEventListener("click", () => {
+    toggleTheme();
+});
+
+applyTheme(currentTheme());
 restartButton.addEventListener("click", restartGame);
 boardElement.addEventListener("keydown", handleKeydown);
 updateTimerDisplay();

@@ -6,10 +6,32 @@
     <meta name="description" content="Play a classic Sudoku game in your browser.">
     <meta name="application-name" content="Sudoku">
     <meta name="referrer" content="no-referrer">
-    <meta name="color-scheme" content="light">
-    <meta name="theme-color" content="#1a73e8">
+    <meta name="color-scheme" content="light dark">
+    <meta name="theme-color" content="#eef2f7" id="meta-theme-color">
     <meta name="mobile-web-app-capable" content="yes">
     <title>Sudoku</title>
+    <script>
+        (function () {
+            try {
+                var stored = null;
+                try {
+                    stored = localStorage.getItem("sudoku-theme");
+                } catch (error) {
+                    stored = null;
+                }
+                var theme = stored === "dark" || stored === "light"
+                    ? stored
+                    : (window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light");
+                document.documentElement.setAttribute("data-theme", theme);
+                var meta = document.getElementById("meta-theme-color");
+                if (meta) {
+                    meta.setAttribute("content", theme === "dark" ? "#10151d" : "#eef2f7");
+                }
+            } catch (error) {
+                document.documentElement.setAttribute("data-theme", "light");
+            }
+        })();
+    </script>
     <link rel="manifest" href="manifest.json">
     <link rel="stylesheet" href="style.css">
     <script src="puzzle.js" defer></script>
@@ -26,6 +48,7 @@
     <main class="game-shell">
         <h1>Sudoku</h1>
         <p class="instructions">Select an empty square, then type a digit from 1 to 9. Three wrong entries end the game. Use Backspace or Delete to erase one of your entries. Turn notes on to pencil in candidates; type a candidate again to remove it.</p>
+        <button id="theme-toggle" class="theme-toggle" type="button" aria-label="Switch to dark theme">🌙</button>
         <button id="notes-toggle" class="notes-toggle" type="button" aria-pressed="false">Notes: off</button>
         <div id="board" class="sudoku-board" role="group" aria-label="Sudoku board"></div>
         <p id="mistake-counter" class="mistake-counter" aria-live="polite">Mistakes: 0/3</p>
