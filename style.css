@@ -240,3 +240,66 @@ noscript {
     position: relative;
     z-index: 2;
 }
+
+/* Smart highlighting aids — subtle scanning highlights derived from the existing palette.
+   Cascade order encodes priority: peer < same-value < conflict < selected. */
+
+.cell--peer,
+.cell--peer:hover {
+    background: #eef3fb;
+}
+
+.cell--given.cell--peer,
+.cell--given.cell--peer:hover {
+    background: #e2eaf4;
+}
+
+.cell--same-value,
+.cell--same-value:hover {
+    background: #c9ddf8;
+}
+
+.cell--given.cell--same-value,
+.cell--given.cell--same-value:hover {
+    background: #bdd2f2;
+}
+
+.cell--conflict,
+.cell--conflict:hover {
+    color: #b42424;
+    background: #ffe4e8;
+}
+
+.cell--given.cell--conflict,
+.cell--given.cell--conflict:hover {
+    color: #b42424;
+    background: #ffdae0;
+}
+
+.cell--same-value.cell--conflict,
+.cell--same-value.cell--conflict:hover {
+    background: #ffd6dc;
+}
+
+.cell--selected,
+.cell--selected:hover,
+.cell--selected.cell--peer,
+.cell--selected.cell--same-value,
+.cell--selected.cell--conflict,
+.cell--selected.cell--conflict:hover {
+    background: #d9e8ff;
+    box-shadow: inset 0 0 0 3px #3478f6;
+}
+
+.cell--error.cell--selected,
+.cell--error.cell--selected:hover {
+    background: #ffdfe3;
+}
+
+.cell__note--highlight {
+    color: #1a73e8;
+}
+
+.cell {
+    transition: background-color 80ms linear;
+}
