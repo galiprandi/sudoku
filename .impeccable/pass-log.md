@@ -126,3 +126,104 @@ Environment facts that constrain the method (stable across all passes):
   the incumbent is functional); detector findings were not allowed to anchor
   Assessment A (A completed before B's findings entered synthesis); no
   findings were dropped without a recorded reason.
+
+---
+
+## Pass 4 — shape (implementation brief, no code)
+
+- **Method:** Phase 1 (discovery) is pre-answered by the approved pitch —
+  purpose, people, outcome, constraints, and untouchables are all recorded
+  there and in PRODUCT.md; the skill's rule "Do not stop to re-ask questions
+  answered here" (pitch §4.4) applies. Phase 2 (direction resolution): the
+  visual authority is the approved pitch itself (quiet, restrained, neutral
+  surfaces, one restrained accent, system fonts, no decoration/animation);
+  the new-work world workshop is unnecessary because the direction contract
+  is already user-approved — recorded here rather than silently skipped.
+  Phase 3 produced the brief below. Per shape.md's headless rule, the brief
+  is returned with assumptions marked plainly and shape stops before code.
+
+### Implementation brief — Sudoku, the quiet instrument
+
+1. **Job and audience.** Maya, the recurrent player (PRODUCT.md), arriving
+   daily on a 390px phone PWA for 30–60 min sessions, already fluent in
+   Sudoku; Sam, the keyboard-first desktop player; Jordan the newcomer is a
+   bounded secondary audience (may need a moment or the help disclosure, but
+   must never face unlabeled or incomprehensible controls). Visitor mode:
+   Operate.
+2. **Outcome and proof.** Primary task: settle into a puzzle within seconds
+   and play a long session with zero interface friction. Success = the board
+   visually dominates the first mobile screen; mistakes/timer visible
+   without hunting or scrolling at 390×844 and 1440×900; pad + erase
+   immediately visible after the board; no state change moves the layout;
+   every P0/P1 critique finding fixed or consciously deferred with a
+   recorded reason; detector clean; `./validate.sh` green.
+3. **Selected direction.** "The quiet instrument": a restrained neutral
+   system — muted surfaces, calm spacing, one desaturated blue accent for
+   interaction only, system UI fonts, no shadows-as-decoration, no
+   animation. Structural thesis: three stable zones in one column —
+   (a) a compact, quiet status band flush above the board (compact
+   wordmark; New game, difficulty, mistakes, timer as small quiet items),
+   (b) the board as the dominant object, (c) the input cluster directly
+   after the board: 3×3 digit grid in keypad order, erase with a visible
+   word, and the notes toggle living beside the pad. Instructions move
+   behind a compact secondary disclosure. The difficulty picker becomes an
+   overlay anchored to the New game control (no layout shift). Focal
+   moment: the board; completion and game over are expressed in the status
+   band as quiet, in-view statements, not glow or dimming.
+4. **Scope and boundaries.** Production fidelity, single surface, all
+   existing gameplay preserved: generation, difficulty flow (including the
+   mid-game discard confirmation), notes, 3-mistake game over, timer,
+   keyboard digits/Backspace, number pad, erase, restart, smart
+   highlighting, conflicts, PWA/offline/cache-update. Untouchable:
+   `.github/workflows/`, the deployment artifact contract, puzzle.js,
+   service-worker update/offline semantics. Anti-goals: dark mode,
+   persistence, undo/redo, auto-notes, hints, statistics, frameworks,
+   external assets, promotional copy, gradients, glassmorphism, heavy
+   animation, delight effects.
+5. **States and ranges.** Digits 1–9 (+ counts 0–9 remaining); mistakes
+   0/3 with a quiet stakes signal at 2/3; timer 00:00 → 99:59+; notes
+   on/off; cell states given/entry/error/conflict/selected/peer/same-value/
+   notes; per-digit pad complete state (disabled); game over (locked board,
+   in-view message + restart, focus managed); solved (in-view message,
+   board locked); picker open/closed; generation busy state; empty status
+   line reserves fixed height; very long/narrow viewports (360×640 floor).
+6. **Interaction and layout.** Hierarchy: board → pad → status band →
+   everything else. Topology stable across states and sessions. Feedback
+   through tint/typography only (no motion). Keyboard: digits,
+   Backspace/Delete (and 0) preserved; arrow keys move cell selection in
+   the grid (WCAG grid pattern); focus visible on every control with one
+   consistent indicator; focus never silently dropped. Touch: standalone
+   controls ≥44px; board maximized on ≤400px viewports. Screen-reader:
+   grid/row/gridcell semantics for the board, cell labels extended with
+   correctness state, live regions preserved.
+7. **Constraints and open decisions.** System fonts only (system-ui stack —
+   no external fonts); tokens derived from the recorded constraint that the
+   redesign must not regress contrast, focus, naming, or touch quality;
+   aria/labels preserved or extended, never removed. Open decisions
+   resolved by the builder and marked (none left to the user): see
+   assumptions below.
+
+**Marked assumptions (headless run — surfaced, not silently taken):**
+
+- A1. Arrow-key cell navigation is added as input ergonomics for
+  keyboard/screen-reader players (critique F7, H7=1). It adds no gameplay
+  rule, state, or capability; it is the WCAG-recommended grid pattern and
+  serves the pitch's input-efficiency outcome. Disclosed in commit and
+  report.
+- A2. The notes toggle moves from above the board into the input cluster
+  next to the pad (critique F8; pitch outcome 2 — input efficiency and
+  muscle-memory placement).
+- A3. Instructions compress behind a compact disclosure (pitch outcome 4
+  explicitly authorizes secondary disclosure; critique F9).
+- A4. The mid-game discard confirmation keeps the native `confirm()` (the
+  least-noise, OS-accessible pattern for a rare destructive check); the
+  difficulty picker is unified with labels and current-difficulty marking
+  but the two-dialog unification beyond that (F15) is consciously deferred
+  as scope creep — recorded, not silently dropped.
+- A5. Global digit-key routing outside the board (F16 part) is consciously
+  deferred: it risks surprising capture of keystrokes while focused on
+  other controls; the post-win/post-loss lock inconsistency is fixed in
+  harden instead.
+- A6. The accent may be retuned within the blue family (desaturated,
+  WCAG-safe) as part of the approved "one restrained accent language";
+  manifest theme-color follows the chosen accent for PWA chrome coherence.
