@@ -1,0 +1,64 @@
+# Product
+
+<!-- impeccable:product-schema 1 -->
+
+## Platform
+
+web
+
+## Users
+
+The primary user is a **recurrent player already familiar with Sudoku**: someone who opens the app repeatedly, often on a phone or an installed PWA, and may spend long sessions in front of the screen. Their job is to settle into focused play quickly and keep playing comfortably. Newcomers are a real but explicitly secondary audience; the product does not owe them on-screen teaching, only comprehensibility.
+
+## Product Purpose
+
+A classic 9×9 Sudoku game in the browser — playable, installable as a PWA, and working offline. Success means a recurrent player can start a puzzle in seconds, read the board effortlessly, and finish long sessions without visual fatigue or fighting the interface. This pitch's purpose is to redesign the existing interface as a **quiet, minimalist, low-fatigue instrument** for that player; gameplay scope is unchanged.
+
+## Positioning
+
+A **board-first instrument, not a tutorial page**: the board and input controls dominate the screen, chrome is compact and stable, and long-session ergonomics (muscle-memory placement, calm visual language) outrank first-time-user handholding. A neighboring Sudoku app could copy this only by deliberately sacrificing newcomer scaffolding for recurrent-user efficiency.
+
+## Operating Context
+
+- Mobile/PWA use is the primary scene: one-hand play on a ~390px-wide viewport, often for extended periods.
+- Desktop browser use also happens and must stay comfortable.
+- Repeated sessions: the same controls must be found in the same place every time; state changes must not move the layout.
+- Play happens without a network after first load (offline PWA behavior is preserved).
+
+## Capabilities and Constraints
+
+Confirmed functionality that must survive any redesign unchanged: generated puzzles with difficulty selection (Easy/Medium/Hard/Expert) and the new-game flow, notes (pencil marks) mode, mistake counting with a 3-mistake game over, elapsed timer, keyboard digit entry, on-screen number pad with erase, restart, smart highlighting (peers, same-number, conflicts), accessibility labels, and PWA/offline/cache-update behavior.
+
+Confirmed constraints:
+
+- **Deliberate product tradeoff (user-approved):** recurrent-user efficiency is prioritized **even when that sacrifices first-time-user handholding**. Instructional weight may be compressed or moved behind secondary disclosure. The bound: instructions may be secondary, but controls must never become unlabeled, invisible, inaccessible, or impossible to understand mechanically.
+- Accessibility is non-negotiable and is not part of the sacrifice: keyboard operation, focus visibility, screen-reader naming, readable contrast, and touch-target quality must all be preserved.
+- No dark mode in this redesign; dark mode remains separate, previously built/stale work.
+- No new gameplay features (no persistence, undo/redo, auto-notes, hints, statistics, or architecture restructuring).
+- Static web app: no framework, bundler, npm dependency, external font, external image, or network-loaded runtime asset may be introduced. Runtime changes are confined to the existing deployed files (`index.html`, `style.css`, `app.js`, `puzzle.js`, `service-worker.js`, `manifest.json`, existing icons).
+- `./validate.sh` must pass; the deployment artifact contract and service-worker update/offline behavior must not regress.
+- No motion/animation/delight effects that would tire over repeated use; controls must not move around as state changes.
+
+## Brand Commitments
+
+- Name: **Sudoku** (application name, title, manifest identity — unchanged).
+- Voice: quiet, restrained, utilitarian. Controls name their action plainly; no promotional copy.
+- The interface's character is an instrument: board-first, low-fatigue, one restrained accent language, muted surfaces, no saturated decorative color or visual noise.
+
+## Evidence on Hand
+
+- The user-approved redesign pitch (product direction, tradeoff record, constraints, rejection criteria) — the binding source for this redesign.
+- The existing repository implementation (incumbent UI: `index.html`, `style.css`, `app.js`, `puzzle.js`, `service-worker.js`, `manifest.json`) — incumbent behavior and the visual baseline to be critiqued and documented before replacement.
+- Absences: no user research data, no analytics, no screenshots from real users. Nothing may be claimed as user evidence.
+
+## Product Principles
+
+1. **Board first.** The board is the product; everything else is chrome that must earn its pixels.
+2. **Recurrent-user efficiency over newcomer explanation** when they conflict — but never over accessibility.
+3. **Quiet by default.** Low visual fatigue beats visual stimulation; one restrained accent, muted surfaces, no decoration for decoration's sake.
+4. **Stable geometry.** Controls live in fixed places; state changes state, not layout.
+5. **Understandable without being taught.** A newcomer may need a moment or the help disclosure, but never needs to guess what a control does.
+
+## Accessibility & Inclusion
+
+Non-negotiable across all redesign work: full keyboard operation with visible focus, screen-reader labels for every control and cell, WCAG-readable contrast, and touch targets sized for real fingers. The newcomer-handholding sacrifice never extends to these.

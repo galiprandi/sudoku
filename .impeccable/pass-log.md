@@ -1,0 +1,52 @@
+# Impeccable pass log — Sudoku quiet-instrument redesign
+
+Ordered pass evidence for the approved pitch. Each entry records what the pass
+changed, the evidence it used, and what was intentionally rejected. Passes are
+sequential in reasoning and evidence; trivially overlapping edits are merged
+where noted.
+
+Environment facts that constrain the method (stable across all passes):
+
+- Skill: impeccable v4.13.21 at commit `a80f04681feabc9dc5da8b0658a6abe35dc14d3d`
+  (installed project-locally via the user-approved `--bypass-audit --copy --yes`
+  path; `skills-lock.json` records the approved commit).
+- `impeccable context` was run once (2026-12-26) and returned `NO_PRODUCT_MD`,
+  `MANUAL_DETECTOR_REQUIRED`, and the instrument inventory (`measure align`).
+- Headless factory run: no interactive user. Substitutions required by the
+  skill's headless rules are marked per pass. `impeccable detect --json
+  --changed` runs once after web UI edits finish (see polish entry).
+- Browser: headless Chromium 156 via a `--no-sandbox` wrapper
+  (`IMPECCABLE_BROWSER=/home/builder/bin/chromium-nosandbox`). The model running
+  the passes has **no vision**, so visual verification uses the skill's
+  measurement instruments, `impeccable shot` captures (archived for humans),
+  and headless-DOM geometry extraction instead of eyeballing.
+- Build path: **code-first** (no image generation available; per `init` step 5
+  nothing is recorded, and app surfaces are code-first regardless).
+
+---
+
+## Pass 1 — init (PRODUCT.md)
+
+- **What changed:** `PRODUCT.md` created at the project root with the
+  confirmed product truth from the approved pitch: recurrent-player primary
+  user, minimalist/quiet/board-first posture, the explicit
+  recurrent-user-over-newcomer tradeoff (with its accessibility bound),
+  preserved gameplay scope, and the hard implementation constraints.
+- **Evidence used:** the user-approved pitch (binding product direction,
+  constraints, rejection criteria); repository scan (`index.html`, `style.css`,
+  `app.js`, `puzzle.js`, `service-worker.js`, `manifest.json`,
+  `.github/workflows/*`, `validate.sh`, `verify.js`) establishing platform
+  `web`, the incumbent static-PWA stack, and confirmed gameplay behaviors.
+- **Headless substitution:** the skill's interview could not be asked; per
+  `init.md` headless rules every fact was inferred from the explicit brief and
+  repository evidence. Facts inferred rather than stated verbatim by the user
+  are labeled in PRODUCT.md (e.g. the success definition, positioning wording,
+  and the absence-of-user-research note). Disclosed here and in the completion
+  report rather than silently assumed.
+- **Intentionally rejected:** no aesthetic facts (palettes, fonts, visual
+  worlds) — `init` records product truth only; the design posture is recorded
+  as a binding constraint without expansion. No `## Stack` section (existing
+  codebase per the schema). No invented evidence, personas, or claims.
+  `buildPath` was not written anywhere (no image generation available;
+  code-first is the only path and is not saved). Live-mode config was not
+  created (headless run; live iteration needs a human picker).
