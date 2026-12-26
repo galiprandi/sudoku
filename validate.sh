@@ -398,6 +398,15 @@ if [ -f verify.js ]; then
     fi
 fi
 
+if [ -f test-generator.js ]; then
+    echo "validate.sh: running puzzle generator verification test-generator.js"
+    # Full contract run: 100 puzzles per difficulty, each uniqueness-checked by
+    # an actual solver. Completes in a few seconds on CI hardware.
+    if ! node test-generator.js 100; then
+        report_failure "node test-generator.js failed"
+    fi
+fi
+
 if [ "$failures" -gt 0 ]; then
     echo "validate.sh: $failures validation failure(s)" >&2
     exit 1
