@@ -81,3 +81,48 @@ Environment facts that constrain the method (stable across all passes):
   incumbent exists); no qualitative-language invention beyond what the pitch
   and code evidence support; no DESIGN.md claims about the redesigned system
   (written before any redesign edit).
+
+---
+
+## Pass 3 — critique (dual-agent, evidence-based)
+
+- **Method:** dual-agent — Assessment A (design review) and Assessment B
+  (detector + browser evidence) ran as two isolated read-only sub-agents
+  (A: 20261226_4, B: 20261226_3); neither saw the other's output; synthesis
+  by the parent. Full report persisted by the engine to
+  `.impeccable/critique/2026-12-26T23-39-41Z__index-html.md` (slug
+  `index-html`, first run — no trend yet).
+- **Result:** Design Health Score **18/40 (45%, Poor band)**, 28 findings
+  (1×P0, 10×P1, 14×P2, 3×P3). Category-interchangeable "tutorial page"
+  verdict: 295px of chrome precede the board at 390×844; opening the
+  difficulty picker moves the board Δ246px and pushes the number pad below
+  the fold; mistakes/timer invisible during play on both primary scenes
+  (P0 F1); 5×2 pad breaks keypad muscle memory; 104px instruction wall every
+  session; pencil marks compute at 7.2px on a 390px phone; everything at
+  weight 800; game-over end state offscreen with focus dropped.
+- **Assessment B evidence:** source detector 3 findings (2× hover contrast
+  4.0:1 — #1a73e8 on #e8f1fd/#e8f1fe; overused-font arial), rendered
+  390×844: 2 findings (instructions bleed to viewport edge at the 12px
+  boundary; overused font), 1280×800: 1 finding; `measure align` 0 findings
+  at both viewports; element probes: `.pad-button`/`.notes-toggle` pass
+  target+focus checks (notes toggle fails 44px at 38px), `.cell` probe shows
+  no CSS-level focus indicator on plain cells (outline suppressed; the
+  visible ring is a JS class toggle). Page console clean.
+- **Detector false positives/notes:** "overused font: arial" flags a
+  system-font stack — resolved within the pitch's system-fonts-only
+  constraint by switching the primary face to the system UI stack
+  (verified in the typeset pass), not by adopting an external font.
+- **Headless substitutions (marked in Run Notes):** no live-server overlay or
+  script injection (no human viewer in a headless run — fallback signal:
+  instruments + DOM geometry, both recorded); Assessment A "visual
+  inspection" performed via headless-DOM geometry + computed styles (no
+  model in this environment has vision). Closing user questions and the
+  recommended-action consultation are impossible in a factory run — emitted
+  as `Questions skipped: headless factory run; direction pre-answered by
+  the approved pitch` — and the pitch's mandated pass order (distill →
+  layout → typeset → adapt → clarify → harden → audit → polish) serves as
+  the recommended-action plan, mapped finding-to-pass.
+- **Intentionally rejected:** no score inflation (18/40 recorded although
+  the incumbent is functional); detector findings were not allowed to anchor
+  Assessment A (A completed before B's findings entered synthesis); no
+  findings were dropped without a recorded reason.
