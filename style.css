@@ -187,9 +187,16 @@ noscript {
     background: #dbeafe;
 }
 
-.notes-toggle {
-    display: block;
+.toolbar {
+    display: flex;
+    justify-content: center;
+    gap: 8px;
     margin: 0 auto 12px;
+}
+
+.notes-toggle,
+.history-button {
+    display: block;
     padding: 8px 14px;
     border: 2px solid #1a73e8;
     border-radius: 5px;
@@ -201,8 +208,17 @@ noscript {
 }
 
 .notes-toggle:hover,
-.notes-toggle:focus {
+.notes-toggle:focus,
+.history-button:hover:not(:disabled),
+.history-button:focus {
     background: #e8f1fe;
+}
+
+.history-button:disabled {
+    border-color: #9ca3af;
+    color: #9ca3af;
+    cursor: default;
+    opacity: 0.6;
 }
 
 .notes-toggle--active,
@@ -321,8 +337,12 @@ noscript {
         margin-bottom: 8px;
     }
 
-    .notes-toggle {
+    .toolbar {
         margin-bottom: 8px;
+    }
+
+    .notes-toggle,
+    .history-button {
         padding: 6px 12px;
     }
 

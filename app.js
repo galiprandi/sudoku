@@ -9,6 +9,9 @@ const timerElement = document.getElementById("solve-timer");
 const restartButton = document.getElementById("restart-button");
 const notesToggleButton = document.getElementById("notes-toggle");
 const numberPadElement = document.getElementById("number-pad");
+const undoButton = document.getElementById("undo-button");
+const redoButton = document.getElementById("redo-button");
+const history = createHistory();
 const entries = SUDOKU_PUZZLE.map((row) => row.slice());
 const candidates = Array.from({ length: 81 }, () => new Set());
 const cells = [];
@@ -101,16 +104,67 @@ function toggleCandidate(index, digit) {
         return;
     }
 
+    const before = snapshotCell(index);
     const cellCandidates = candidates[index];
     if (cellCandidates.has(digit)) {
         cellCandidates.delete(digit);
     } else {
         cellCandidates.add(digit);
     }
+    recordMove(before, snapshotCell(index));
 }
 
 function clearCandidates(index) {
     candidates[index].clear();
+}
+
+// --- Undo/redo history -----------------------------------------------------
+// A history entry captures a full-cell snapshot pair: value and notes, before
+// and after a single player action. Snapshots are per-cell because every
+// player action in this game affects exactly one cell.
+function snapshotCell(index) {
+    return {
+        index,
+        value: cellValue(index),
+        notes: [...candidates[index]].sort((first, second) => first - second)
+    };
+}
+
+function applySnapshot(snapshot) {
+    const row = Math.floor(snapshot.index / 9);
+    const column = snapshot.index % 9;
+    entries[row][column] = snapshot.value;
+    candidates[snapshot.index] = new Set(snapshot.notes);
+}
+
+function recordMove(before, after) {
+    history.push({ before, after });
+}
+
+function undoMove() {
+    if (gameLost) {
+        return;
+    }
+    const entry = history.undo();
+    if (!entry) {
+        return;
+    }
+    applySnapshot(entry.before);
+    selectedIndex = entry.before.index;
+    render();
+}
+
+function redoMove() {
+    if (gameLost) {
+        return;
+    }
+    const entry = history.redo();
+    if (!entry) {
+        return;
+    }
+    applySnapshot(entry.after);
+    selectedIndex = entry.after.index;
+    render();
 }
 
 function clearAllCandidates() {
@@ -221,6 +275,8 @@ function render() {
     messageElement.classList.toggle("status-message--game-over", gameLost);
     boardElement.classList.toggle("sudoku-board--complete", solved && !gameLost);
     boardElement.classList.toggle("sudoku-board--locked", gameLost);
+    undoButton.disabled = gameLost || !history.canUndo();
+    redoButton.disabled = gameLost || !history.canRedo();
     updateNumberPad();
 }
 
@@ -238,8 +294,15 @@ function enterDigit(digit) {
     const row = Math.floor(selectedIndex / 9);
     const column = selectedIndex % 9;
     startTimer();
+    // If the same digit is re-entered with no notes present, nothing changes;
+    // skip recording so undo history stays meaningful.
+    const before = snapshotCell(selectedIndex);
     entries[row][column] = digit;
     clearCandidates(selectedIndex);
+    const after = snapshotCell(selectedIndex);
+    if (before.value !== after.value || before.notes.length > 0) {
+        recordMove(before, after);
+    }
 
     if (digit !== solutionValue(selectedIndex)) {
         mistakeCount += 1;
@@ -256,9 +319,29 @@ function clearEntry() {
 
     const row = Math.floor(selectedIndex / 9);
     const column = selectedIndex % 9;
+    const before = snapshotCell(selectedIndex);
     entries[row][column] = 0;
     clearCandidates(selectedIndex);
+    const after = snapshotCell(selectedIndex);
+    if (before.value !== 0 || before.notes.length > 0) {
+        recordMove(before, after);
+    }
     render();
+}
+
+// Undo/redo shortcuts work regardless of which element has focus.
+function handleGlobalKeydown(event) {
+    if (!(event.ctrlKey || event.metaKey) || event.altKey) {
+        return;
+    }
+    const key = event.key.toLowerCase();
+    if (key === "z" && !event.shiftKey) {
+        event.preventDefault();
+        undoMove();
+    } else if (key === "y" || (key === "z" && event.shiftKey)) {
+        event.preventDefault();
+        redoMove();
+    }
 }
 
 function handleKeydown(event) {
@@ -319,6 +402,7 @@ function restartGame() {
     mistakeCount = 0;
     gameLost = false;
     notesMode = false;
+    history.clear();
     resetTimer();
     render();
 }
@@ -372,6 +456,15 @@ notesToggleButton.addEventListener("click", () => {
     }
 });
 restartButton.addEventListener("click", restartGame);
+undoButton.addEventListener("click", () => {
+    undoMove();
+    restoreCellFocus();
+});
+redoButton.addEventListener("click", () => {
+    redoMove();
+    restoreCellFocus();
+});
 boardElement.addEventListener("keydown", handleKeydown);
+document.addEventListener("keydown", handleGlobalKeydown);
 updateTimerDisplay();
 render();

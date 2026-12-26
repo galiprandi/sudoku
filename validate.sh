@@ -455,6 +455,57 @@ if [ -f verify.js ]; then
     fi
 fi
 
+if [ -f test-history.js ]; then
+    echo "validate.sh: running undo/redo history tests test-history.js"
+    if ! node test-history.js; then
+        report_failure "node test-history.js failed"
+    fi
+fi
+
+if [ -f app.js ]; then
+    echo "validate.sh: checking undo/redo wiring in app.js and index.html"
+    if ! node <<'NODE' 2>validate-undo-wiring.err
+"use strict";
+
+const fs = require("fs");
+const source = fs.readFileSync("app.js", "utf8");
+const html = fs.readFileSync("index.html", "utf8");
+
+for (const name of ["undoMove", "redoMove", "recordMove"]) {
+    if (!new RegExp(`\\bfunction\\s+${name}\\s*\\(`).test(source)) {
+        console.error(`app.js: missing function ${name}`);
+        process.exit(1);
+    }
+}
+
+for (const id of ["undo-button", "redo-button"]) {
+    if (!new RegExp(`id\\s*=\\s*"${id}"`).test(html)) {
+        console.error(`index.html: missing #${id}`);
+        process.exit(1);
+    }
+    if (!source.includes(`getElementById("${id}")`)) {
+        console.error(`app.js: does not look up #${id}`);
+        process.exit(1);
+    }
+}
+
+if (!/ctrlKey/.test(source) || !/metaKey/.test(source)) {
+    console.error("app.js: keyboard shortcuts for undo/redo are missing");
+    process.exit(1);
+}
+
+if (!/history\.clear\(\)/.test(source)) {
+    console.error("app.js: restartGame must clear the move history");
+    process.exit(1);
+}
+NODE
+    then
+        report_failure "undo/redo wiring is missing or invalid:"
+        cat validate-undo-wiring.err >&2
+    fi
+    rm -f validate-undo-wiring.err
+fi
+
 if [ -f test-generator.js ]; then
     echo "validate.sh: running puzzle generator verification test-generator.js"
     # Full contract run: 100 puzzles per difficulty, each uniqueness-checked by
