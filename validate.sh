@@ -391,6 +391,41 @@ NODE
     rm -f validate-timer.err
 fi
 
+if [ ! -f persistence.js ]; then
+    report_failure "persistence.js is missing"
+else
+    if ! node <<'NODE' 2>validate-persistence-api.err
+"use strict";
+
+const fs = require("fs");
+const source = fs.readFileSync("persistence.js", "utf8");
+const requiredFunctions = ["saveGameState", "loadGameState", "clearGameState"];
+const missing = requiredFunctions.filter((name) => !new RegExp(`\\bfunction\\s+${name}\\s*\\(`).test(source));
+
+if (missing.length > 0) {
+    console.error(`persistence.js: persistence function(s) missing: ${missing.join(", ")}`);
+    process.exit(1);
+}
+
+if (!/\bSCHEMA_VERSION\b/.test(source)) {
+    console.error("persistence.js: SCHEMA_VERSION constant is missing");
+    process.exit(1);
+}
+NODE
+    then
+        report_failure "persistence layer API is incomplete:"
+        cat validate-persistence-api.err >&2
+    fi
+    rm -f validate-persistence-api.err
+fi
+
+if [ -f persistence.js ] && [ -f test-persistence.js ]; then
+    echo "validate.sh: running persistence round-trip tests"
+    if ! node test-persistence.js; then
+        report_failure "node test-persistence.js failed"
+    fi
+fi
+
 if [ -f verify.js ]; then
     echo "validate.sh: running repository verification script verify.js"
     if ! node verify.js; then
