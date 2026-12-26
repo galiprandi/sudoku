@@ -391,6 +391,63 @@ NODE
     rm -f validate-timer.err
 fi
 
+if [ ! -f index.html ]; then
+    report_failure "index.html is missing"
+else
+    if ! node <<'NODE' 2>validate-number-pad-markup.err
+"use strict";
+
+const fs = require("fs");
+const html = fs.readFileSync("index.html", "utf8");
+
+if (!/<div\b[^>]*\bid\s*=\s*"number-pad"[^>]*>/.test(html)) {
+    console.error("index.html: number pad container element with id \"number-pad\" is missing");
+    process.exit(1);
+}
+NODE
+    then
+        report_failure "number pad markup is missing or invalid:"
+        cat validate-number-pad-markup.err >&2
+    fi
+    rm -f validate-number-pad-markup.err
+fi
+
+if [ -f app.js ]; then
+    if ! node <<'NODE' 2>validate-number-pad-wiring.err
+"use strict";
+
+const fs = require("fs");
+const source = fs.readFileSync("app.js", "utf8");
+
+const requiredFunctions = ["remainingCount", "updateNumberPad"];
+const missingFunctions = requiredFunctions.filter((name) => !new RegExp(`\\bfunction\\s+${name}\\s*\\(`).test(source));
+if (missingFunctions.length > 0) {
+    console.error(`app.js: number pad logic function(s) missing: ${missingFunctions.join(", ")}`);
+    process.exit(1);
+}
+
+if (!/getElementById\(\s*"number-pad"\s*\)/.test(source)) {
+    console.error("app.js: number pad element lookup by id \"number-pad\" is missing");
+    process.exit(1);
+}
+
+if (!/addEventListener\(\s*"click"[\s\S]{0,200}enterDigit\(digit\)/.test(source)) {
+    console.error("app.js: number pad digit buttons are not wired to enterDigit on click");
+    process.exit(1);
+}
+
+if (!/addEventListener\(\s*"click"[\s\S]{0,200}clearEntry\(\)/.test(source)) {
+    console.error("app.js: number pad erase button is not wired to clearEntry on click");
+    process.exit(1);
+}
+NODE
+    then
+        report_failure "number pad wiring is missing or invalid:"
+        cat validate-number-pad-wiring.err >&2
+    fi
+    rm -f validate-number-pad-wiring.err
+fi
+
 if [ -f verify.js ]; then
     echo "validate.sh: running repository verification script verify.js"
     if ! node verify.js; then

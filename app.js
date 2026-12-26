@@ -8,6 +8,7 @@ const mistakeCounterElement = document.getElementById("mistake-counter");
 const timerElement = document.getElementById("solve-timer");
 const restartButton = document.getElementById("restart-button");
 const notesToggleButton = document.getElementById("notes-toggle");
+const numberPadElement = document.getElementById("number-pad");
 const entries = SUDOKU_PUZZLE.map((row) => row.slice());
 const candidates = Array.from({ length: 81 }, () => new Set());
 const cells = [];
@@ -163,6 +164,31 @@ function updateCell(index) {
     );
 }
 
+function remainingCount(digit) {
+    let placed = 0;
+    for (let index = 0; index < 81; index += 1) {
+        if (cellValue(index) === digit && solutionValue(index) === digit) {
+            placed += 1;
+        }
+    }
+    return 9 - placed;
+}
+
+function updateNumberPad() {
+    for (const padButton of padDigitButtons) {
+        const digit = Number(padButton.dataset.digit);
+        const remaining = remainingCount(digit);
+        const countElement = padButton.querySelector(".pad-button__count");
+        countElement.textContent = String(remaining);
+        const complete = remaining === 0;
+        padButton.classList.toggle("pad-button--complete", complete);
+        padButton.disabled = complete;
+        padButton.setAttribute("aria-label", complete
+            ? `Digit ${digit}, complete`
+            : `Digit ${digit}, ${remaining} remaining`);
+    }
+}
+
 function isSolved() {
     for (let index = 0; index < 81; index += 1) {
         if (cellValue(index) !== solutionValue(index)) {
@@ -195,6 +221,7 @@ function render() {
     messageElement.classList.toggle("status-message--game-over", gameLost);
     boardElement.classList.toggle("sudoku-board--complete", solved && !gameLost);
     boardElement.classList.toggle("sudoku-board--locked", gameLost);
+    updateNumberPad();
 }
 
 function enterDigit(digit) {
@@ -295,6 +322,48 @@ function restartGame() {
     resetTimer();
     render();
 }
+
+const padDigitButtons = [];
+
+function restoreCellFocus() {
+    if (selectedIndex !== null) {
+        cells[selectedIndex].focus();
+    }
+}
+
+for (let digit = 1; digit <= 9; digit += 1) {
+    const padButton = document.createElement("button");
+    padButton.type = "button";
+    padButton.className = "pad-button";
+    padButton.dataset.digit = String(digit);
+    padButton.setAttribute("aria-label", `Digit ${digit}`);
+
+    const digitElement = document.createElement("span");
+    digitElement.className = "pad-button__digit";
+    digitElement.textContent = String(digit);
+    const countElement = document.createElement("span");
+    countElement.className = "pad-button__count";
+    countElement.setAttribute("aria-hidden", "true");
+    padButton.append(digitElement, countElement);
+
+    padButton.addEventListener("click", () => {
+        enterDigit(digit);
+        restoreCellFocus();
+    });
+    numberPadElement.appendChild(padButton);
+    padDigitButtons.push(padButton);
+}
+
+const eraseButton = document.createElement("button");
+eraseButton.type = "button";
+eraseButton.className = "pad-button pad-button--erase";
+eraseButton.setAttribute("aria-label", "Erase cell entry");
+eraseButton.textContent = "⌫";
+eraseButton.addEventListener("click", () => {
+    clearEntry();
+    restoreCellFocus();
+});
+numberPadElement.appendChild(eraseButton);
 
 notesToggleButton.addEventListener("click", () => {
     toggleNotesMode();

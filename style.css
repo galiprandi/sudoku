@@ -240,3 +240,94 @@ noscript {
     position: relative;
     z-index: 2;
 }
+
+/* On-screen number pad */
+.number-pad {
+    display: grid;
+    grid-template-columns: repeat(5, 1fr);
+    gap: 8px;
+    width: min(94vw, 540px);
+    margin: 14px auto 0;
+}
+
+.pad-button {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    min-width: 44px;
+    min-height: 44px;
+    margin: 0;
+    padding: 6px 4px;
+    border: 2px solid #1a73e8;
+    border-radius: 6px;
+    color: #1769aa;
+    background: #ffffff;
+    font-family: inherit;
+    font-size: clamp(1.2rem, 5vw, 1.6rem);
+    font-weight: 800;
+    line-height: 1.1;
+    cursor: pointer;
+    touch-action: manipulation;
+    user-select: none;
+}
+
+.pad-button:hover,
+.pad-button:focus {
+    background: #e8f1fe;
+}
+
+.pad-button--erase {
+    color: #526176;
+    border-color: #526176;
+    font-size: clamp(1.1rem, 4.5vw, 1.4rem);
+}
+
+.pad-button__count {
+    color: #526176;
+    font-size: clamp(0.6rem, 2.4vw, 0.75rem);
+    font-weight: 700;
+}
+
+.pad-button--complete,
+.pad-button--complete:hover,
+.pad-button--complete:focus {
+    color: #98a2b3;
+    border-color: #d0d7e2;
+    background: #eef2f7;
+    cursor: default;
+    opacity: 0.6;
+}
+
+.pad-button--complete .pad-button__count {
+    color: #98a2b3;
+}
+
+/* Keep the board usable on small portrait viewports (e.g. 360x640) */
+@media (max-height: 720px) {
+    body {
+        padding: 8px 12px;
+        align-items: flex-start;
+    }
+
+    h1 {
+        font-size: clamp(1.4rem, 5vw, 2rem);
+        margin-bottom: 4px;
+    }
+
+    .instructions {
+        font-size: 0.8rem;
+        margin-bottom: 8px;
+    }
+
+    .notes-toggle {
+        margin-bottom: 8px;
+        padding: 6px 12px;
+    }
+
+    .number-pad {
+        margin-top: 8px;
+        gap: 6px;
+    }
+}
