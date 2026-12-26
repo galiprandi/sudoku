@@ -9,6 +9,7 @@ const timerElement = document.getElementById("solve-timer");
 const restartButton = document.getElementById("restart-button");
 const notesToggleButton = document.getElementById("notes-toggle");
 const numberPadElement = document.getElementById("number-pad");
+const themeToggleButton = document.getElementById("theme-toggle");
 const entries = SUDOKU_PUZZLE.map((row) => row.slice());
 const candidates = Array.from({ length: 81 }, () => new Set());
 const cells = [];
@@ -373,5 +374,43 @@ notesToggleButton.addEventListener("click", () => {
 });
 restartButton.addEventListener("click", restartGame);
 boardElement.addEventListener("keydown", handleKeydown);
+
+// Theme handling: explicit user choice persisted in localStorage wins forever;
+// otherwise the system preference applies (already resolved pre-paint in index.html).
+const THEME_STORAGE_KEY = "sudoku-theme";
+function currentTheme() {
+    return document.documentElement.getAttribute("data-theme") === "dark" ? "dark" : "light";
+}
+
+function applyThemeChrome(theme) {
+    const metaThemeColor = document.querySelector('meta[name="theme-color"]');
+    if (metaThemeColor) {
+        // Use the active theme's page background so browser chrome matches the page.
+        const bg = getComputedStyle(document.documentElement).getPropertyValue("--bg").trim();
+        if (bg) {
+            metaThemeColor.setAttribute("content", bg);
+        }
+    }
+    themeToggleButton.textContent = theme === "dark" ? "☀️" : "🌙";
+    themeToggleButton.setAttribute(
+        "aria-label",
+        theme === "dark" ? "Switch to light mode" : "Switch to dark mode"
+    );
+}
+
+function toggleTheme() {
+    const next = currentTheme() === "dark" ? "light" : "dark";
+    document.documentElement.setAttribute("data-theme", next);
+    try {
+        localStorage.setItem(THEME_STORAGE_KEY, next);
+    } catch (error) {
+        // Private browsing or storage denial: theme still applies for the session.
+    }
+    applyThemeChrome(next);
+}
+
+themeToggleButton.addEventListener("click", toggleTheme);
+applyThemeChrome(currentTheme());
+
 updateTimerDisplay();
 render();
