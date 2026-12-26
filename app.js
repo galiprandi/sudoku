@@ -8,6 +8,7 @@ const mistakeCounterElement = document.getElementById("mistake-counter");
 const timerElement = document.getElementById("solve-timer");
 const restartButton = document.getElementById("restart-button");
 const notesToggleButton = document.getElementById("notes-toggle");
+const hintButton = document.getElementById("hint-button");
 const entries = SUDOKU_PUZZLE.map((row) => row.slice());
 const candidates = Array.from({ length: 81 }, () => new Set());
 const cells = [];
@@ -19,6 +20,7 @@ let timerHasStarted = false;
 let timerStartedAt = null;
 let timerIntervalId = null;
 let elapsedSeconds = 0;
+let hintMessage = "";
 
 function formatElapsedTime(totalSeconds) {
     const minutes = Math.floor(totalSeconds / 60);
@@ -190,7 +192,8 @@ function render() {
         ? `Game over! You made ${MISTAKE_LIMIT} mistakes.`
         : solved
             ? "Solved! Well done."
-            : "";
+            : hintMessage;
+    hintButton.disabled = gameLost || solved;
     restartButton.hidden = !gameLost;
     messageElement.classList.toggle("status-message--game-over", gameLost);
     boardElement.classList.toggle("sudoku-board--complete", solved && !gameLost);
@@ -283,6 +286,27 @@ for (let index = 0; index < 81; index += 1) {
     cells.push(button);
 }
 
+function useHint() {
+    if (gameLost || isSolved()) {
+        return;
+    }
+
+    const hint = selectHint(entries, SUDOKU_SOLUTION);
+    if (hint === null) {
+        hintMessage = "No hints available — the board is complete. Erase an incorrect entry to continue.";
+        render();
+        return;
+    }
+
+    startTimer();
+    const row = Math.floor(hint.index / 9);
+    const column = hint.index % 9;
+    entries[row][column] = hint.digit;
+    clearCandidates(hint.index);
+    hintMessage = hint.explanation;
+    render();
+}
+
 function restartGame() {
     for (let row = 0; row < 9; row += 1) {
         entries[row] = SUDOKU_PUZZLE[row].slice();
@@ -292,6 +316,7 @@ function restartGame() {
     mistakeCount = 0;
     gameLost = false;
     notesMode = false;
+    hintMessage = "";
     resetTimer();
     render();
 }
@@ -302,6 +327,7 @@ notesToggleButton.addEventListener("click", () => {
         cells[selectedIndex].focus();
     }
 });
+hintButton.addEventListener("click", useHint);
 restartButton.addEventListener("click", restartGame);
 boardElement.addEventListener("keydown", handleKeydown);
 updateTimerDisplay();

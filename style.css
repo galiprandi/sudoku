@@ -188,8 +188,8 @@ noscript {
 }
 
 .notes-toggle {
-    display: block;
-    margin: 0 auto 12px;
+    display: inline-block;
+    margin: 0 6px 12px;
     padding: 8px 14px;
     border: 2px solid #1a73e8;
     border-radius: 5px;
@@ -210,6 +210,34 @@ noscript {
 .notes-toggle--active:focus {
     color: #ffffff;
     background: #1a73e8;
+}
+
+.hint-button {
+    display: inline-block;
+    margin: 0 6px 12px;
+    padding: 8px 14px;
+    border: 2px solid #16794c;
+    border-radius: 5px;
+    color: #16794c;
+    background: #ffffff;
+    font: inherit;
+    font-weight: 800;
+    cursor: pointer;
+    min-width: 64px;
+    min-height: 40px;
+    touch-action: manipulation;
+}
+
+.hint-button:hover,
+.hint-button:focus {
+    background: #e6f5ec;
+}
+
+.hint-button:disabled {
+    border-color: #98a2b3;
+    color: #98a2b3;
+    background: #ffffff;
+    cursor: default;
 }
 
 .cell {
