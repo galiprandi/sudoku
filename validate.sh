@@ -527,6 +527,55 @@ NODE
     rm -f validate-new-game-wiring.err
 fi
 
+if [ -f app.js ] && [ -f style.css ]; then
+    if ! node <<'NODE' 2>validate-highlight-wiring.err
+"use strict";
+
+const fs = require("fs");
+const source = fs.readFileSync("app.js", "utf8");
+const css = fs.readFileSync("style.css", "utf8");
+
+let failed = false;
+function err(message) {
+    console.error(message);
+    failed = true;
+}
+
+// Highlight classes must be wired via classList toggling in app.js.
+for (const className of ["cell--peer", "cell--same-value", "cell--conflict"]) {
+    if (!new RegExp(`classList\\.toggle\\(\\s*"${className}"`).test(source)) {
+        err(`app.js: classList.toggle for "${className}" is missing`);
+    }
+    if (!new RegExp(`\\.${className.replace(/-/g, "\\-")}\\b`).test(css)) {
+        err(`style.css: rule for "${className}" is missing`);
+    }
+}
+
+// Conflict detection must consider row/column/box sharing and digit duplicates.
+if (!/\bfunction\s+sharesUnitWith\s*\(/.test(source)) {
+    err("app.js: sharesUnitWith() helper is missing");
+}
+if (!/\bfunction\s+isConflicted\s*\(/.test(source)) {
+    err("app.js: isConflicted() helper is missing");
+}
+
+// Highlighting must be class-driven: no inline style churn on board cells.
+if (/\.style\./.test(source)) {
+    err("app.js: inline style manipulation (.style.) found; highlighting must use class toggling");
+}
+if (/<div\b[^>]*\bid\s*=\s*"board"[^>]*\sstyle\s*=/.test(fs.readFileSync("index.html", "utf8"))) {
+    err("index.html: inline style on board element found");
+}
+
+process.exit(failed ? 1 : 0);
+NODE
+    then
+        report_failure "smart-highlighting class wiring is missing or invalid:"
+        cat validate-highlight-wiring.err >&2
+    fi
+    rm -f validate-highlight-wiring.err
+fi
+
 if [ -f verify.js ]; then
     echo "validate.sh: running repository verification script verify.js"
     if ! node verify.js; then
