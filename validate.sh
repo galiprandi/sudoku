@@ -479,8 +479,16 @@ for (const difficulty of ["easy", "medium", "hard", "expert"]) {
     }
 }
 
-if (!/<script\b[^>]*\bsrc\s*=\s*"generator\.js"/.test(html)) {
-    console.error("index.html: generator.js script tag is missing");
+if (!/<script\b[^>]*\bsrc\s*=\s*"puzzle\.js"/.test(html)) {
+    console.error("index.html: puzzle.js script tag is missing");
+    process.exit(1);
+}
+
+// The generator is consolidated into puzzle.js: no separate generator.js
+// script reference may exist, because generator.js is not part of the
+// deployable artifact contract.
+if (/generator\.js/.test(html)) {
+    console.error("index.html: reference to undeployable generator.js found; the generator is consolidated in puzzle.js");
     process.exit(1);
 }
 NODE
@@ -574,6 +582,201 @@ NODE
         cat validate-highlight-wiring.err >&2
     fi
     rm -f validate-highlight-wiring.err
+fi
+
+# ---------------------------------------------------------------------------
+# Deploy artifact coverage: every runtime asset referenced by index.html,
+# manifest.json, and service-worker.js must be part of the deployable artifact
+# contract — either copied by the deploy workflow's artifact assembly step or
+# otherwise deployable under the current workflow. This catches the class of
+# production omission where the site 404s on an asset the workflow never copies.
+# ---------------------------------------------------------------------------
+if [ -f index.html ] && [ -f service-worker.js ] && [ -f manifest.json ]; then
+    if ! node <<'NODE' 2>validate-artifact-coverage.err
+"use strict";
+
+const fs = require("fs");
+
+let failed = false;
+function err(message) {
+    console.error(message);
+    failed = true;
+}
+
+// --- Determine the deployable artifact contract ---------------------------
+// The deploy workflow assembles the artifact with `cp`/`cp -r` lines into
+// the site/ directory. Parse those copy lists mechanically so validation
+// stays in sync with the workflow instead of duplicating it by hand.
+const workflowPath = ".github/workflows/deploy.yml";
+if (!fs.existsSync(workflowPath)) {
+    err(`${workflowPath} is missing; cannot verify deploy artifact coverage`);
+    process.exit(1);
+}
+const workflow = fs.readFileSync(workflowPath, "utf8");
+
+const deployableFiles = new Set();
+const deployableDirs = new Set();
+for (const line of workflow.split("\n")) {
+    const match = line.match(/^\s*cp\s+(-r\s+)?(\S.*?)\s+site\/?\s*$/);
+    if (!match) continue;
+    const recursive = Boolean(match[1]);
+    for (const token of match[2].split(/\s+/)) {
+        if (recursive) {
+            deployableDirs.add(token.replace(/\/$/, ""));
+        } else {
+            deployableFiles.add(token);
+        }
+    }
+}
+
+if (deployableFiles.size === 0 && deployableDirs.size === 0) {
+    err("could not parse any artifact copy entries from deploy.yml");
+}
+
+function isDeployable(asset) {
+    const normalized = asset.replace(/^\.\//, "").replace(/^\//, "");
+    if (normalized === "" || normalized === "index.html") {
+        return deployableFiles.has("index.html");
+    }
+    if (deployableFiles.has(normalized)) return true;
+    for (const dir of deployableDirs) {
+        if (normalized === dir || normalized.startsWith(dir + "/")) return true;
+    }
+    return false;
+}
+
+// --- Collect runtime asset references -------------------------------------
+const referenced = [];
+
+// index.html: script src, stylesheet href, manifest link.
+const html = fs.readFileSync("index.html", "utf8");
+for (const match of html.matchAll(/<script\b[^>]*\bsrc\s*=\s*"([^"]+)"/g)) {
+    referenced.push({ asset: match[1], origin: "index.html script" });
+}
+for (const match of html.matchAll(/<link\b[^>]*\bhref\s*=\s*"([^"]+)"/g)) {
+    referenced.push({ asset: match[1], origin: "index.html link" });
+}
+
+// manifest.json: start_url, scope, icon sources.
+const manifest = JSON.parse(fs.readFileSync("manifest.json", "utf8"));
+for (const key of ["start_url", "scope"]) {
+    if (typeof manifest[key] === "string") {
+        referenced.push({ asset: manifest[key], origin: `manifest.json ${key}` });
+    }
+}
+if (Array.isArray(manifest.icons)) {
+    for (const icon of manifest.icons) {
+        if (icon && typeof icon.src === "string") {
+            referenced.push({ asset: icon.src, origin: "manifest.json icon" });
+        }
+    }
+}
+
+// service-worker.js: the APP_SHELL precache list.
+const sw = fs.readFileSync("service-worker.js", "utf8");
+const shellMatch = sw.match(/APP_SHELL\s*=\s*\[([\s\S]*?)\]/);
+if (!shellMatch) {
+    err("service-worker.js: APP_SHELL precache list not found");
+} else {
+    for (const match of shellMatch[1].matchAll(/"([^"]+)"/g)) {
+        referenced.push({ asset: match[1], origin: "service-worker.js APP_SHELL" });
+    }
+}
+
+// --- Verify coverage -------------------------------------------------------
+for (const { asset, origin } of referenced) {
+    if (/^https?:\/\//.test(asset) || asset.startsWith("data:")) continue;
+    if (!isDeployable(asset)) {
+        err(`artifact coverage: "${asset}" referenced by ${origin} is not in the deploy artifact copy list`);
+    }
+}
+
+// Every precached APP_SHELL asset must also exist in the repository.
+if (shellMatch) {
+    for (const match of shellMatch[1].matchAll(/"([^"]+)"/g)) {
+        const normalized = match[1].replace(/^\.\//, "");
+        if (normalized === "" || normalized === "./") continue;
+        if (!fs.existsSync(normalized)) {
+            err(`artifact coverage: precached asset "${match[1]}" does not exist in the repository`);
+        }
+    }
+}
+
+process.exit(failed ? 1 : 0);
+NODE
+    then
+        report_failure "deploy artifact coverage validation failed:"
+        cat validate-artifact-coverage.err >&2
+    fi
+    rm -f validate-artifact-coverage.err
+fi
+
+# ---------------------------------------------------------------------------
+# Service worker update/caching primitives: the worker must use a revalidating
+# (network-first or equivalent) strategy, safe precache semantics that bypass
+# the HTTP cache, and a lifecycle that allows deployed updates to reach normal
+# browser/PWA clients.
+# ---------------------------------------------------------------------------
+if [ -f service-worker.js ]; then
+    if ! node <<'NODE' 2>validate-sw-primitives.err
+"use strict";
+
+const fs = require("fs");
+
+let failed = false;
+function err(message) {
+    console.error(message);
+    failed = true;
+}
+
+const sw = fs.readFileSync("service-worker.js", "utf8");
+
+// Network-first (or equivalent revalidation): the fetch handler must attempt
+// fetch() before falling back to cache — not unconditionally serve cache first.
+if (!/fetch\(event\.request\)/.test(sw)) {
+    err("service-worker.js: fetch handler does not attempt a network fetch (network-first revalidation missing)");
+}
+const fetchPos = sw.indexOf("fetch(event.request)");
+const cacheFirstMatch = sw.match(/caches\.match\(event\.request\)/);
+if (cacheFirstMatch && sw.indexOf("caches.match(event.request)") < fetchPos) {
+    err("service-worker.js: caches.match() is consulted before fetch() — cache-first serving can pin stale shell assets");
+}
+
+// Safe precaching: installation must bypass the HTTP cache when populating
+// the precache (cache: "reload" or equivalent).
+if (!/cache:\s*"reload"/.test(sw) && !/cache:\s*'reload'/.test(sw)) {
+    err('service-worker.js: precache does not use cache: "reload" semantics; stale HTTP entries could seed a new worker');
+}
+
+// Update lifecycle: skipWaiting + clients.claim for safe prompt activation.
+if (!/skipWaiting\(\)/.test(sw)) {
+    err("service-worker.js: skipWaiting() is missing; new workers could stall behind old ones");
+}
+if (!/clients\.claim\(\)/.test(sw)) {
+    err("service-worker.js: clients.claim() is missing");
+}
+
+// Old caches must be cleaned up on activation.
+if (!/caches\.delete\(/.test(sw)) {
+    err("service-worker.js: stale cache deletion on activate is missing");
+}
+
+// Registration must reduce HTTP-cache interference with update checks.
+const html = fs.readFileSync("index.html", "utf8");
+if (!/updateViaCache:\s*"none"/.test(html) && !/updateViaCache:\s*"none"/.test(sw)) {
+    err('index.html: service worker registration does not use updateViaCache: "none"');
+}
+if (!/serviceWorker" in navigator|serviceWorker' in navigator|"serviceWorker" in navigator/.test(html)) {
+    err("index.html: service worker registration feature detection is missing");
+}
+
+process.exit(failed ? 1 : 0);
+NODE
+    then
+        report_failure "service-worker update/caching primitives validation failed:"
+        cat validate-sw-primitives.err >&2
+    fi
+    rm -f validate-sw-primitives.err
 fi
 
 if [ -f verify.js ]; then
