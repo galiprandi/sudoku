@@ -8,6 +8,8 @@ const mistakeCounterElement = document.getElementById("mistake-counter");
 const timerElement = document.getElementById("solve-timer");
 const restartButton = document.getElementById("restart-button");
 const notesToggleButton = document.getElementById("notes-toggle");
+const undoButton = document.getElementById("undo-button");
+const redoButton = document.getElementById("redo-button");
 const entries = SUDOKU_PUZZLE.map((row) => row.slice());
 const candidates = Array.from({ length: 81 }, () => new Set());
 const cells = [];
@@ -19,6 +21,22 @@ let timerHasStarted = false;
 let timerStartedAt = null;
 let timerIntervalId = null;
 let elapsedSeconds = 0;
+
+const history = SudokuHistory.createHistory();
+
+function snapshotCellState(index) {
+    return { value: cellValue(index), notes: [...candidates[index]] };
+}
+
+function applyCellState(index, state) {
+    const row = Math.floor(index / 9);
+    const column = index % 9;
+    entries[row][column] = state.value;
+    candidates[index].clear();
+    for (const digit of state.notes) {
+        candidates[index].add(digit);
+    }
+}
 
 function formatElapsedTime(totalSeconds) {
     const minutes = Math.floor(totalSeconds / 60);
@@ -195,6 +213,8 @@ function render() {
     messageElement.classList.toggle("status-message--game-over", gameLost);
     boardElement.classList.toggle("sudoku-board--complete", solved && !gameLost);
     boardElement.classList.toggle("sudoku-board--locked", gameLost);
+    undoButton.disabled = !SudokuHistory.canUndo(history);
+    redoButton.disabled = !SudokuHistory.canRedo(history);
 }
 
 function enterDigit(digit) {
@@ -202,8 +222,14 @@ function enterDigit(digit) {
         return;
     }
 
+    const before = snapshotCellState(selectedIndex);
+
     if (notesMode) {
         toggleCandidate(selectedIndex, digit);
+        const noteMove = { index: selectedIndex, before, after: snapshotCellState(selectedIndex) };
+        if (noteMove.after.notes.join(",") !== noteMove.before.notes.join(",")) {
+            SudokuHistory.recordMove(history, noteMove);
+        }
         render();
         return;
     }
@@ -214,6 +240,14 @@ function enterDigit(digit) {
     entries[row][column] = digit;
     clearCandidates(selectedIndex);
 
+    const after = snapshotCellState(selectedIndex);
+    if (before.value !== after.value || before.notes.join(",") !== after.notes.join(",")) {
+        SudokuHistory.recordMove(history, { index: selectedIndex, before, after });
+    }
+
+    // Mistakes are a permanent record of the game: undoing a wrong entry
+    // never refunds the mistake count (hardcore semantics, keeps the
+    // three-strike rule meaningful).
     if (digit !== solutionValue(selectedIndex)) {
         mistakeCount += 1;
         gameLost = mistakeCount >= MISTAKE_LIMIT;
@@ -227,10 +261,33 @@ function clearEntry() {
         return;
     }
 
+    const before = snapshotCellState(selectedIndex);
     const row = Math.floor(selectedIndex / 9);
     const column = selectedIndex % 9;
     entries[row][column] = 0;
     clearCandidates(selectedIndex);
+    const after = snapshotCellState(selectedIndex);
+    if (before.value !== after.value || before.notes.join(",") !== after.notes.join(",")) {
+        SudokuHistory.recordMove(history, { index: selectedIndex, before, after });
+    }
+    render();
+}
+
+function undoMove() {
+    const move = SudokuHistory.popUndo(history);
+    if (move === null) {
+        return;
+    }
+    applyCellState(move.index, move.before);
+    render();
+}
+
+function redoMove() {
+    const move = SudokuHistory.popRedo(history);
+    if (move === null) {
+        return;
+    }
+    applyCellState(move.index, move.after);
     render();
 }
 
@@ -244,6 +301,21 @@ function handleKeydown(event) {
     if (event.key === "Backspace" || event.key === "Delete" || event.key === "0") {
         event.preventDefault();
         clearEntry();
+    }
+}
+
+function handleUndoRedoKeydown(event) {
+    if (!(event.ctrlKey || event.metaKey) || event.altKey) {
+        return;
+    }
+
+    const key = event.key.toLowerCase();
+    if (key === "z" && !event.shiftKey) {
+        event.preventDefault();
+        undoMove();
+    } else if (key === "y" || (key === "z" && event.shiftKey)) {
+        event.preventDefault();
+        redoMove();
     }
 }
 
@@ -293,6 +365,8 @@ function restartGame() {
     gameLost = false;
     notesMode = false;
     resetTimer();
+    // History covers exactly one game: a new game clears it.
+    SudokuHistory.clearHistory(history);
     render();
 }
 
@@ -303,6 +377,9 @@ notesToggleButton.addEventListener("click", () => {
     }
 });
 restartButton.addEventListener("click", restartGame);
+undoButton.addEventListener("click", undoMove);
+redoButton.addEventListener("click", redoMove);
 boardElement.addEventListener("keydown", handleKeydown);
+document.addEventListener("keydown", handleUndoRedoKeydown);
 updateTimerDisplay();
 render();

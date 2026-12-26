@@ -13,6 +13,7 @@
     <link rel="manifest" href="manifest.json">
     <link rel="stylesheet" href="style.css">
     <script src="puzzle.js" defer></script>
+    <script src="history.js" defer></script>
     <script src="app.js" defer></script>
     <script>
         if ("serviceWorker" in navigator) {
@@ -25,8 +26,12 @@
 <body>
     <main class="game-shell">
         <h1>Sudoku</h1>
-        <p class="instructions">Select an empty square, then type a digit from 1 to 9. Three wrong entries end the game. Use Backspace or Delete to erase one of your entries. Turn notes on to pencil in candidates; type a candidate again to remove it.</p>
-        <button id="notes-toggle" class="notes-toggle" type="button" aria-pressed="false">Notes: off</button>
+        <p class="instructions">Select an empty square, then type a digit from 1 to 9. Three wrong entries end the game. Use Backspace or Delete to erase one of your entries. Turn notes on to pencil in candidates; type a candidate again to remove it. Undo and redo are unlimited within a game: use the buttons below, Ctrl+Z to undo and Ctrl+Y (or Ctrl+Shift+Z) to redo. Note: mistakes are a permanent record &mdash; undoing a wrong entry does not refund the mistake count.</p>
+        <div class="history-controls">
+            <button id="undo-button" class="history-button" type="button" disabled aria-label="Undo last move (Ctrl+Z)" title="Undo (Ctrl+Z)">&#x21A9; Undo</button>
+            <button id="notes-toggle" class="notes-toggle" type="button" aria-pressed="false">Notes: off</button>
+            <button id="redo-button" class="history-button" type="button" disabled aria-label="Redo last undone move (Ctrl+Y)" title="Redo (Ctrl+Y)">&#x21AA; Redo</button>
+        </div>
         <div id="board" class="sudoku-board" role="group" aria-label="Sudoku board"></div>
         <p id="mistake-counter" class="mistake-counter" aria-live="polite">Mistakes: 0/3</p>
         <p id="solve-timer" class="solve-timer" role="timer" aria-label="Elapsed solve time">00:00</p>
