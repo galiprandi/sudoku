@@ -456,7 +456,7 @@ const eraseButton = document.createElement("button");
 eraseButton.type = "button";
 eraseButton.className = "pad-button pad-button--erase";
 eraseButton.setAttribute("aria-label", "Erase cell entry");
-eraseButton.textContent = "⌫";
+eraseButton.textContent = "Erase";
 eraseButton.addEventListener("click", () => {
     clearEntry();
     restoreCellFocus();

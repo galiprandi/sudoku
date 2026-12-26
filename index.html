@@ -7,7 +7,7 @@
     <meta name="application-name" content="Sudoku">
     <meta name="referrer" content="no-referrer">
     <meta name="color-scheme" content="light">
-    <meta name="theme-color" content="#1a73e8">
+    <meta name="theme-color" content="#38648f">
     <meta name="mobile-web-app-capable" content="yes">
     <title>Sudoku</title>
     <link rel="manifest" href="manifest.json">
@@ -46,8 +46,13 @@
 </head>
 <body>
     <main class="game-shell">
-        <h1>Sudoku</h1>
-        <p class="instructions">Select an empty square, then tap or type a digit from 1 to 9. Three wrong entries end the game. Use the erase button, Backspace, or Delete to erase one of your entries. Turn notes on to pencil in candidates; enter a candidate again to remove it.</p>
+        <h1 class="wordmark">Sudoku</h1>
+        <details class="help">
+            <summary class="help__summary">How to play</summary>
+            <div class="help__panel">
+                <p>Select an empty square, then tap or type a digit from 1 to 9. Three wrong entries end the game. Use the erase button, Backspace, or Delete to erase one of your entries. Turn notes on to pencil in candidates; enter a candidate again to remove it.</p>
+            </div>
+        </details>
         <div class="game-controls">
             <button id="new-game-button" class="new-game-button" type="button">New game</button>
             <span id="difficulty-label" class="difficulty-label">Easy</span>

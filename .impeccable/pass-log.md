@@ -227,3 +227,56 @@ Environment facts that constrain the method (stable across all passes):
 - A6. The accent may be retuned within the blue family (desaturated,
   WCAG-safe) as part of the approved "one restrained accent language";
   manifest theme-color follows the chosen accent for PWA chrome coherence.
+
+---
+
+## Pass 5 — distill (noise removal, palette reduction)
+
+- **What changed:**
+  - `index.html`: the 104px instruction paragraph became a compact
+    secondary disclosure — `<details class="help"><summary>How to
+    play</summary>…` (copy untouched until clarify); `theme-color` meta
+    retuned to the new accent.
+  - `app.js`: erase control got a visible word ("Erase") instead of the
+    icon-only ⌫ glyph.
+  - `style.css`: token system introduced (`:root` custom properties); the
+    palette reduced from ~25 scattered hex values to one restrained
+    desaturated-blue accent family (the ten incumbent blues → accent +
+    three tints + deep), muted neutrals, and semantic error/success kept
+    strictly semantic. Decorative shadows removed (board lift + green
+    completion glow — completion now reads through a quiet success border
+    and the status line once layout places it). Splash `h1` de-shouted
+    (1.25rem / 600 / no uppercase / no letter-spacing). Weight-800 noise
+    floor replaced by role weights (chrome 500–600, digits 600/700).
+    Hover contrast fixed (single `--hover-tint`, accent 5.31:1 on it —
+    clears the two 4.0:1 detector findings). Error state now owns its
+    background over conflict (rule order) with error text 5.28:1 on the
+    worst combination (F20). One CSS focus token (`--focus`, 6.93:1 on
+    white, 5.35:1 on the selected tint) applied via `:focus-visible`
+    everywhere (F22; cells now pass the element probe — measured outline
+    2px solid rgb(31,92,150)). System UI font stack applied (family swap
+    landed here with the stylesheet rewrite; sizes/line-heights finalize
+    in typeset — merged trivial overlap, disclosed).
+  - `manifest.json`: theme/background colors aligned to the new tokens.
+  - `service-worker.js`: `CACHE_NAME` bumped v5→v6 (repo practice on shell
+    content change; SW logic untouched).
+- **Evidence used:** pre-computed contrast table (all recorded pairs
+  ≥4.5:1 body / ≥3:1 focus); detector before/after — the 2 low-contrast
+  hover findings and the viewport-edge instructions finding cleared;
+  measured 390×844 geometry: board now starts y=217.8 (was 299.4),
+  scrollHeight 844 = viewport (was 908 — the page no longer scrolls on
+  the target phone); h1 23px (was 37); disclosure summary 18px replacing
+  the 104px block. New `design-system-color/font` detector findings
+  appeared and are expected mid-sequence: the baseline DESIGN.md still
+  records the old palette; the final DESIGN.md refresh clears them
+  (verified in polish). `./validate.sh` green after the pass.
+- **Also recorded:** puzzle generation timed (easy 1.9ms avg / expert
+  16.5ms avg / worst single run 84ms) — F13's "freeze for seconds" claim
+  is not supported; a busy indicator would be noise, so F13 is closed by
+  measurement rather than code.
+- **Intentionally rejected:** no functionality removed; no external font
+  despite the earlier overused-font flag (pitch bans external fonts —
+  system stack instead); pad counts kept (recognition value, muted)
+  rather than dropped; the native mid-game `confirm()` kept (quietest
+  accessible pattern for a rare destructive check — full dialog
+  unification deferred per shape A4).
