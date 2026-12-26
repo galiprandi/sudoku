@@ -391,6 +391,55 @@ NODE
     rm -f validate-timer.err
 fi
 
+if [ -f index.html ] && [ -f app.js ]; then
+    if ! node <<'NODE' 2>validate-undo-redo.err
+"use strict";
+
+const fs = require("fs");
+const html = fs.readFileSync("index.html", "utf8");
+const source = fs.readFileSync("app.js", "utf8");
+
+for (const id of ["undo-button", "redo-button"]) {
+    if (!html.includes(`id="${id}"`)) {
+        console.error(`index.html: missing #${id} undo/redo control`);
+        process.exit(1);
+    }
+}
+
+for (const fn of ["undoMove", "redoMove"]) {
+    if (!new RegExp(`\\bfunction\\s+${fn}\\s*\\(`).test(source)) {
+        console.error(`app.js: missing ${fn}() function`);
+        process.exit(1);
+    }
+}
+
+if (!source.includes('key === "z"') && !source.includes("key === 'z'")) {
+    console.error("app.js: Ctrl+Z keyboard shortcut handling is missing");
+    process.exit(1);
+}
+
+if (!source.includes('key === "y"') && !source.includes("key === 'y'")) {
+    console.error("app.js: Ctrl+Y keyboard shortcut handling is missing");
+    process.exit(1);
+}
+
+if (!fs.existsSync("history.js")) {
+    console.error("history.js is missing");
+    process.exit(1);
+}
+
+if (!html.includes("history.js")) {
+    console.error("index.html does not load history.js");
+    process.exit(1);
+}
+NODE
+    then
+        report_failure "undo/redo controls or logic are missing:"
+        cat validate-undo-redo.err >&2
+    fi
+    rm -f validate-undo-redo.err
+fi
+
 if [ -f verify.js ]; then
     echo "validate.sh: running repository verification script verify.js"
     if ! node verify.js; then
