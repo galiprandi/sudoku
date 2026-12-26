@@ -448,6 +448,87 @@ NODE
     rm -f validate-number-pad-wiring.err
 fi
 
+if [ -f app.js ] && [ -f style.css ]; then
+    if ! node <<'NODE' 2>validate-highlighting.err
+"use strict";
+
+const fs = require("fs");
+const app = fs.readFileSync("app.js", "utf8");
+const css = fs.readFileSync("style.css", "utf8");
+
+const highlightClasses = [
+    "cell--peer",
+    "cell--same-value",
+    "cell--conflict",
+    "cell--selected",
+    "cell__note--match",
+];
+
+for (const className of highlightClasses) {
+    if (!app.includes(`"${className}"`) && !new RegExp(`["']${className}["']`).test(app)) {
+        console.error(`app.js: highlight class "${className}" is not wired`);
+        process.exit(1);
+    }
+    if (!new RegExp(`\\.${className.replace(/__/g, "\\__").replace(/--/g, "\\--")}\\b`).test(css)) {
+        console.error(`style.css: no rule for highlight class "${className}"`);
+        process.exit(1);
+    }
+}
+
+const requiredFunctions = ["sharesUnit", "hasConflict"];
+const missing = requiredFunctions.filter((name) => !new RegExp(`\\bfunction\\s+${name}\\s*\\(`).test(app));
+if (missing.length > 0) {
+    console.error(`app.js: highlighting logic function(s) missing: ${missing.join(", ")}`);
+    process.exit(1);
+}
+
+if (!/classList\.toggle\(\s*"cell--peer"/.test(app)) {
+    console.error("app.js: peer highlighting must be applied via classList.toggle");
+    process.exit(1);
+}
+
+if (!/classList\.toggle\(\s*"cell--conflict"/.test(app)) {
+    console.error("app.js: conflict highlighting must be applied via classList.toggle");
+    process.exit(1);
+}
+
+if (!/classList\.toggle\(\s*"cell--same-value"/.test(app)) {
+    console.error("app.js: same-value highlighting must be applied via classList.toggle");
+    process.exit(1);
+}
+NODE
+    then
+        report_failure "smart highlighting wiring is missing or invalid:"
+        cat validate-highlighting.err >&2
+    fi
+    rm -f validate-highlighting.err
+fi
+
+if [ -f app.js ] && [ -f index.html ]; then
+    if ! node <<'NODE' 2>validate-no-inline-styles.err
+"use strict";
+
+const fs = require("fs");
+const app = fs.readFileSync("app.js", "utf8");
+const html = fs.readFileSync("index.html", "utf8");
+
+if (/\.style\.(cssText|background|backgroundColor|color)\s*=/.test(app)) {
+    console.error("app.js: highlight styling must use class toggles, not inline style blobs");
+    process.exit(1);
+}
+
+if (/\bstyle\s*=\s*"[^"]{40,}"/.test(html)) {
+    console.error("index.html: inline style blob (40+ chars) found; use stylesheet classes instead");
+    process.exit(1);
+}
+NODE
+    then
+        report_failure "inline style blobs detected where class-based styling is required:"
+        cat validate-no-inline-styles.err >&2
+    fi
+    rm -f validate-no-inline-styles.err
+fi
+
 if [ -f verify.js ]; then
     echo "validate.sh: running repository verification script verify.js"
     if ! node verify.js; then
