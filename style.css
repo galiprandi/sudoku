@@ -40,7 +40,14 @@ body {
     display: flex;
     align-items: flex-start;
     justify-content: center;
-    padding: var(--space-3);
+    /* Safe-area aware padding: in PWA standalone the app runs edge to edge
+       (viewport-fit=cover) and keeps clear of notches and home indicators;
+       in the browser the insets collapse to the ordinary page padding. */
+    padding:
+        max(var(--space-3), env(safe-area-inset-top))
+        max(var(--space-3), env(safe-area-inset-right))
+        max(var(--space-3), env(safe-area-inset-bottom))
+        max(var(--space-3), env(safe-area-inset-left));
     color: var(--ink);
     background: var(--page);
     font-family: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
@@ -118,7 +125,6 @@ h1 {
     touch-action: manipulation;
 }
 
-.new-game-button:hover,
 .new-game-button:focus-visible {
     background: var(--accent-deep);
 }
@@ -167,7 +173,6 @@ h1 {
     transform: rotate(225deg);
 }
 
-.help__summary:hover,
 .help__summary:focus-visible {
     background: var(--hover-tint);
 }
@@ -236,7 +241,6 @@ h1 {
     touch-action: manipulation;
 }
 
-.difficulty-option:hover,
 .difficulty-option:focus-visible {
     background: var(--hover-tint);
 }
@@ -261,7 +265,6 @@ h1 {
     touch-action: manipulation;
 }
 
-.difficulty-cancel:hover,
 .difficulty-cancel:focus-visible {
     color: var(--ink);
     text-decoration: underline;
@@ -305,8 +308,76 @@ h1 {
     user-select: none;
 }
 
-.cell:hover {
-    background: var(--peer-tint);
+/* Hover tints are pointer affordances: on touch devices they only leave
+   sticky paint, so they are gated to devices that can actually hover.
+   Focus indicators are never gated. */
+@media (hover: hover) {
+    .cell:hover {
+        background: var(--peer-tint);
+    }
+
+    .help__summary:hover {
+        background: var(--hover-tint);
+    }
+
+    .new-game-button:hover {
+        background: var(--accent-deep);
+    }
+
+    .pad-button:hover {
+        background: var(--hover-tint);
+    }
+
+    /* State tints win over the generic hover tint on pointer devices. */
+    .cell--selected:hover {
+        background: var(--accent-tint);
+    }
+
+    .cell--peer:hover {
+        background: var(--peer-tint);
+    }
+
+    .cell--same-value:hover {
+        background: var(--same-tint);
+    }
+
+    .cell--conflict:hover {
+        background: var(--conflict-tint);
+    }
+
+    .cell--error:hover,
+    .cell--error.cell--conflict:hover,
+    .cell--error.cell--selected:hover {
+        background: var(--error-tint);
+    }
+
+    .pad-button--complete:hover {
+        color: var(--ink-muted);
+        border-color: var(--line);
+        background: var(--page);
+    }
+
+    .notes-toggle:hover {
+        background: var(--hover-tint);
+    }
+
+    .notes-toggle--active:hover {
+        color: var(--surface);
+        background: var(--accent);
+    }
+
+    .difficulty-option:hover {
+        background: var(--hover-tint);
+    }
+
+    .difficulty-cancel:hover {
+        color: var(--ink);
+        text-decoration: underline;
+    }
+
+    .restart-button:hover {
+        background: var(--accent-deep);
+    }
 }
 
 .cell:focus {
@@ -318,8 +389,7 @@ h1 {
     outline-offset: -2px;
 }
 
-.cell--selected,
-.cell--selected:hover {
+.cell--selected {
     background: var(--accent-tint);
     box-shadow: inset 0 0 0 2px var(--accent);
 }
@@ -384,28 +454,17 @@ h1 {
     background: var(--peer-tint);
 }
 
-.cell--peer:hover {
-    background: var(--peer-tint);
-}
-
-.cell--same-value,
-.cell--same-value:hover {
+.cell--same-value {
     background: var(--same-tint);
 }
 
 .cell--conflict,
-.cell--conflict:hover {
-    background: var(--conflict-tint);
-}
-
 .cell--conflict.cell--selected {
     background: var(--conflict-tint);
 }
 
 .cell--error,
-.cell--error:hover,
 .cell--error.cell--conflict,
-.cell--error.cell--conflict:hover,
 .cell--error.cell--selected {
     background: var(--error-tint);
 }
@@ -475,7 +534,6 @@ h1 {
     user-select: none;
 }
 
-.pad-button:hover,
 .pad-button:focus-visible {
     background: var(--hover-tint);
 }
@@ -493,7 +551,6 @@ h1 {
 }
 
 .pad-button--complete,
-.pad-button--complete:hover,
 .pad-button--complete:focus-visible {
     color: var(--ink-muted);
     border-color: var(--line);
@@ -520,13 +577,11 @@ h1 {
     user-select: none;
 }
 
-.notes-toggle:hover,
 .notes-toggle:focus-visible {
     background: var(--hover-tint);
 }
 
 .notes-toggle--active,
-.notes-toggle--active:hover,
 .notes-toggle--active:focus-visible {
     color: var(--surface);
     background: var(--accent);
@@ -548,7 +603,6 @@ h1 {
     touch-action: manipulation;
 }
 
-.restart-button:hover,
 .restart-button:focus-visible {
     background: var(--accent-deep);
 }
@@ -557,4 +611,35 @@ noscript {
     display: block;
     padding: var(--space-4);
     text-align: center;
+}
+
+/* Short viewports (compact phones, small browser windows): tighten the
+   rhythm so the board plus most of the input cluster fit the first screen.
+   The primary 390x844 phone scene is unaffected (844 > 700). */
+@media (max-height: 700px) {
+    body {
+        padding:
+            max(var(--space-2), env(safe-area-inset-top))
+            max(var(--space-2), env(safe-area-inset-right))
+            max(var(--space-2), env(safe-area-inset-bottom))
+            max(var(--space-2), env(safe-area-inset-left));
+    }
+
+    .app-header,
+    .controls-row {
+        margin-bottom: var(--space-2);
+    }
+
+    .status-message {
+        margin: var(--space-1) 0;
+    }
+
+    .number-pad {
+        gap: var(--space-1);
+    }
+
+    .pad-button,
+    .notes-toggle {
+        min-height: 44px;
+    }
 }

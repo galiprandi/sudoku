@@ -389,3 +389,46 @@ Environment facts that constrain the method (stable across all passes):
   the stable-geometry outcome); no text-wrap tuning needed (single-line
   labels; the help panel's short paragraph reads fine at ~13.6px in its
   21rem panel).
+
+---
+
+## Pass 8 — adapt (mobile/PWA ergonomics, viewport floors)
+
+- **What changed:**
+  - `index.html`: viewport meta gained `viewport-fit=cover`.
+  - `style.css`: body padding became safe-area aware (max() with
+    `env(safe-area-inset-*)` on all four sides) so the installed PWA runs
+    edge to edge yet stays clear of notches/home indicators; browser mode
+    collapses to the ordinary 12px padding. **Hover tints gated behind
+    `@media (hover: hover)`** (sticky hover paint is touch-only noise);
+    `:focus-visible` indicators deliberately left ungated, and state-tint
+    overrides (selected/peer/same-value/conflict/error) re-declared inside
+    the gate so they still win over the generic hover tint on pointer
+    devices. **Compact mode** for short viewports
+    (`max-height: 700px`): 8px page rhythm, 44px pad/notes targets, 4px
+    gaps — the primary 390×844 scene is untouched (844 > 700).
+- **Evidence (headless Chromium, per viewport):**
+  - 390×844: unchanged — no overflow, all 4 pad rows visible, board
+    y=103.
+  - 360×640: compact mode cut overflow 66→23px; the full 3×3 digit grid
+    is visible (3.7/4 pad rows; erase/notes row just below the fold —
+    "nearly visible", the pitch's allowed bound for legacy floors).
+  - 320×568: all nine digits visible (3.0 rows), board fully in view.
+  - 1440×900: no overflow, everything in the first screen.
+  - 195×422 (= 200% zoom on the 390×844 phone): layout survives text
+    scaling — board fully visible, 3.5 pad rows; no horizontal overflow.
+  - Touch targets (element probe at 390×844): `.pad-button`,
+    `.notes-toggle`, `#new-game-button`, `.help__summary` — all
+    `meets44px: true`, `missingVisibleFocus: 0`, contrast runs passing.
+  - Landscape phones and the browser floors scroll by design (a 3×3 pad
+    + board exceed any phone's landscape height — same as the incumbent);
+    portrait is the primary scene per PRODUCT.md and it fits exactly.
+  - Rendered detector at 390×844: only the expected stale-DESIGN.md
+    consistency flags; `./validate.sh` green.
+- **Intentionally rejected:** no shrink-the-board-to-fit-everything rule
+  on short viewports (board-first means the board keeps the space; the
+  pad gives ground instead); no per-breakpoint pad reflow (stable
+  geometry across devices is the outcome); no `:active` press tints (the
+  state change itself is the feedback — an instrument, not a toy); no
+  landscape-specific board cap (would produce a tiny board for zero
+  benefit).
