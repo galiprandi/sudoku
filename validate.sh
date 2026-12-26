@@ -448,6 +448,85 @@ NODE
     rm -f validate-number-pad-wiring.err
 fi
 
+if [ ! -f index.html ]; then
+    report_failure "index.html is missing"
+else
+    if ! node <<'NODE' 2>validate-new-game-markup.err
+"use strict";
+
+const fs = require("fs");
+const html = fs.readFileSync("index.html", "utf8");
+
+if (!/<button\b[^>]*\bid\s*=\s*"new-game-button"[^>]*>/.test(html)) {
+    console.error("index.html: new game button element with id \"new-game-button\" is missing");
+    process.exit(1);
+}
+
+if (!/id\s*=\s*"difficulty-label"/.test(html)) {
+    console.error("index.html: difficulty label element with id \"difficulty-label\" is missing");
+    process.exit(1);
+}
+
+if (!/id\s*=\s*"difficulty-picker"/.test(html)) {
+    console.error("index.html: difficulty picker element with id \"difficulty-picker\" is missing");
+    process.exit(1);
+}
+
+for (const difficulty of ["easy", "medium", "hard", "expert"]) {
+    if (!new RegExp(`data-difficulty\\s*=\\s*"${difficulty}"`).test(html)) {
+        console.error(`index.html: difficulty option for \"${difficulty}\" is missing`);
+        process.exit(1);
+    }
+}
+
+if (!/<script\b[^>]*\bsrc\s*=\s*"generator\.js"/.test(html)) {
+    console.error("index.html: generator.js script tag is missing");
+    process.exit(1);
+}
+NODE
+    then
+        report_failure "new-game markup is missing or invalid:"
+        cat validate-new-game-markup.err >&2
+    fi
+    rm -f validate-new-game-markup.err
+fi
+
+if [ -f app.js ]; then
+    if ! node <<'NODE' 2>validate-new-game-wiring.err
+"use strict";
+
+const fs = require("fs");
+const source = fs.readFileSync("app.js", "utf8");
+
+const requiredFunctions = ["startNewGame", "handleNewGameClick", "resetGameState"];
+const missingFunctions = requiredFunctions.filter((name) => !new RegExp(`\\bfunction\\s+${name}\\s*\\(`).test(source));
+if (missingFunctions.length > 0) {
+    console.error(`app.js: new-game logic function(s) missing: ${missingFunctions.join(", ")}`);
+    process.exit(1);
+}
+
+if (!/getElementById\(\s*"new-game-button"\s*\)/.test(source)) {
+    console.error("app.js: new game button lookup by id \"new-game-button\" is missing");
+    process.exit(1);
+}
+
+if (!/generatePuzzle\(/.test(source)) {
+    console.error("app.js: generator consumption via generatePuzzle() is missing");
+    process.exit(1);
+}
+
+if (!/confirm\(/.test(source)) {
+    console.error("app.js: mid-game discard confirmation is missing");
+    process.exit(1);
+}
+NODE
+    then
+        report_failure "new-game wiring is missing or invalid:"
+        cat validate-new-game-wiring.err >&2
+    fi
+    rm -f validate-new-game-wiring.err
+fi
+
 if [ -f verify.js ]; then
     echo "validate.sh: running repository verification script verify.js"
     if ! node verify.js; then
