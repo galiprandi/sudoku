@@ -19,6 +19,48 @@ let timerHasStarted = false;
 let timerStartedAt = null;
 let timerIntervalId = null;
 let elapsedSeconds = 0;
+let gameWon = false;
+
+// The game currently ships a single fixed puzzle; the difficulty is recorded
+// in the save payload so future difficulty selection can invalidate or
+// distinguish old saves cleanly.
+const GAME_DIFFICULTY = "easy";
+
+function flatPuzzle() {
+    return SUDOKU_PUZZLE.flat();
+}
+
+function flatSolution() {
+    return SUDOKU_SOLUTION.flat();
+}
+
+function flatEntries() {
+    return entries.flat();
+}
+
+function flatCandidates() {
+    return candidates.map((cellCandidates) => [...cellCandidates]);
+}
+
+function persistGameState() {
+    if (gameWon || gameLost) {
+        return;
+    }
+    if (!timerHasStarted && mistakeCount === 0 && flatEntries().every((value, index) => value === flatPuzzle()[index])) {
+        // Nothing meaningful has happened yet; do not create a save for a fresh board.
+        return;
+    }
+    saveGameState({
+        difficulty: GAME_DIFFICULTY,
+        status: "in-progress",
+        puzzle: flatPuzzle(),
+        solution: flatSolution(),
+        entries: flatEntries(),
+        candidates: flatCandidates(),
+        mistakes: mistakeCount,
+        elapsedSeconds: currentElapsedSeconds()
+    });
+}
 
 function formatElapsedTime(totalSeconds) {
     const minutes = Math.floor(totalSeconds / 60);
@@ -26,11 +68,27 @@ function formatElapsedTime(totalSeconds) {
     return `${String(minutes).padStart(2, "0")}:${String(seconds).padStart(2, "0")}`;
 }
 
-function updateTimerDisplay() {
-    if (timerStartedAt !== null) {
-        elapsedSeconds = Math.floor((Date.now() - timerStartedAt) / 1000);
+// elapsedSeconds banks the accumulated active solving time. While the timer
+// is visibly running, timerStartedAt marks when the current segment began;
+// hidden/closed time is never counted because the segment is banked and the
+// clock paused as soon as the page hides (and a closed page has no clock at
+// all — only the banked value is persisted).
+function currentElapsedSeconds() {
+    if (timerStartedAt === null) {
+        return elapsedSeconds;
     }
-    timerElement.textContent = formatElapsedTime(elapsedSeconds);
+    return elapsedSeconds + Math.floor((Date.now() - timerStartedAt) / 1000);
+}
+
+function updateTimerDisplay() {
+    timerElement.textContent = formatElapsedTime(currentElapsedSeconds());
+}
+
+function bankActiveSegment() {
+    if (timerStartedAt !== null) {
+        elapsedSeconds = currentElapsedSeconds();
+        timerStartedAt = null;
+    }
 }
 
 function startTimer() {
@@ -40,20 +98,44 @@ function startTimer() {
 
     timerHasStarted = true;
     timerStartedAt = Date.now();
-    elapsedSeconds = 0;
+    updateTimerDisplay();
+    timerIntervalId = setInterval(updateTimerDisplay, 1000);
+}
+
+function pauseTimer() {
+    if (!timerHasStarted || timerStartedAt === null) {
+        return;
+    }
+
+    bankActiveSegment();
+    if (timerIntervalId !== null) {
+        clearInterval(timerIntervalId);
+        timerIntervalId = null;
+    }
+    updateTimerDisplay();
+}
+
+function resumeTimer() {
+    if (!timerHasStarted || timerStartedAt !== null || gameLost || gameWon) {
+        return;
+    }
+
+    timerStartedAt = Date.now();
     updateTimerDisplay();
     timerIntervalId = setInterval(updateTimerDisplay, 1000);
 }
 
 function stopTimer() {
-    if (timerStartedAt === null) {
+    if (!timerHasStarted) {
         return;
     }
 
+    bankActiveSegment();
+    if (timerIntervalId !== null) {
+        clearInterval(timerIntervalId);
+        timerIntervalId = null;
+    }
     updateTimerDisplay();
-    clearInterval(timerIntervalId);
-    timerIntervalId = null;
-    timerStartedAt = null;
 }
 
 function resetTimer() {
@@ -178,8 +260,13 @@ function render() {
     }
 
     const solved = isSolved();
+    if (solved && !gameWon) {
+        gameWon = true;
+    }
     if (gameLost || solved) {
         stopTimer();
+        // A finished game must never resurrect on reload.
+        clearGameState();
     }
 
     mistakeCounterElement.textContent = `Mistakes: ${mistakeCount}/${MISTAKE_LIMIT}`;
@@ -205,6 +292,7 @@ function enterDigit(digit) {
     if (notesMode) {
         toggleCandidate(selectedIndex, digit);
         render();
+        persistGameState();
         return;
     }
 
@@ -220,6 +308,7 @@ function enterDigit(digit) {
     }
 
     render();
+    persistGameState();
 }
 
 function clearEntry() {
@@ -232,6 +321,7 @@ function clearEntry() {
     entries[row][column] = 0;
     clearCandidates(selectedIndex);
     render();
+    persistGameState();
 }
 
 function handleKeydown(event) {
@@ -291,8 +381,11 @@ function restartGame() {
     selectedIndex = null;
     mistakeCount = 0;
     gameLost = false;
+    gameWon = false;
     notesMode = false;
     resetTimer();
+    // Starting a new game overwrites the saved state with the fresh board.
+    clearGameState();
     render();
 }
 
@@ -304,5 +397,64 @@ notesToggleButton.addEventListener("click", () => {
 });
 restartButton.addEventListener("click", restartGame);
 boardElement.addEventListener("keydown", handleKeydown);
+
+function restoreGameState() {
+    let saved = null;
+    try {
+        saved = loadGameState();
+    } catch (error) {
+        saved = null;
+    }
+    if (!saved) {
+        return false;
+    }
+
+    // The embedded puzzle is fixed; a save can only restore onto the same
+    // puzzle it was recorded from. A mismatch means the payload is stale or
+    // inconsistent — discard it silently and start fresh.
+    if (!saved.puzzle.every((value, index) => value === flatPuzzle()[index])) {
+        clearGameState();
+        return false;
+    }
+
+    for (let row = 0; row < 9; row += 1) {
+        for (let column = 0; column < 9; column += 1) {
+            entries[row][column] = saved.entries[row * 9 + column];
+        }
+    }
+    for (let index = 0; index < 81; index += 1) {
+        candidates[index] = new Set(saved.candidates[index]);
+    }
+    mistakeCount = saved.mistakes;
+    gameLost = mistakeCount >= MISTAKE_LIMIT;
+    gameWon = false;
+    elapsedSeconds = Math.floor(saved.elapsedSeconds);
+
+    if (!gameLost && (mistakeCount > 0 || saved.entries.some((value, index) => value !== 0 && saved.puzzle[index] === 0) || saved.elapsedSeconds > 0)) {
+        // A game in progress had its timer running; resume from the banked
+        // elapsed time. Time passed while the page was closed never counted.
+        timerHasStarted = true;
+        resumeTimer();
+    }
+    return true;
+}
+
+document.addEventListener("visibilitychange", () => {
+    if (document.hidden) {
+        // Bank the active segment before the page can be frozen or killed so
+        // hidden time never accrues, and persist the exact state.
+        pauseTimer();
+        persistGameState();
+    } else {
+        resumeTimer();
+    }
+});
+
+window.addEventListener("pagehide", () => {
+    pauseTimer();
+    persistGameState();
+});
+
+restoreGameState();
 updateTimerDisplay();
 render();
