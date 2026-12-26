@@ -46,7 +46,8 @@ function persistGameState() {
     if (gameWon || gameLost) {
         return;
     }
-    if (!timerHasStarted && mistakeCount === 0 && flatEntries().every((value, index) => value === flatPuzzle()[index])) {
+    const hasAnyCandidates = candidates.some((cellCandidates) => cellCandidates.size > 0);
+    if (!timerHasStarted && mistakeCount === 0 && !hasAnyCandidates && flatEntries().every((value, index) => value === flatPuzzle()[index])) {
         // Nothing meaningful has happened yet; do not create a save for a fresh board.
         return;
     }
