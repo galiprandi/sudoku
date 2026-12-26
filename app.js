@@ -8,6 +8,7 @@ const mistakeCounterElement = document.getElementById("mistake-counter");
 const timerElement = document.getElementById("solve-timer");
 const restartButton = document.getElementById("restart-button");
 const notesToggleButton = document.getElementById("notes-toggle");
+const autoFillButton = document.getElementById("auto-fill-notes");
 const numberPadElement = document.getElementById("number-pad");
 const entries = SUDOKU_PUZZLE.map((row) => row.slice());
 const candidates = Array.from({ length: 81 }, () => new Set());
@@ -244,8 +245,27 @@ function enterDigit(digit) {
     if (digit !== solutionValue(selectedIndex)) {
         mistakeCount += 1;
         gameLost = mistakeCount >= MISTAKE_LIMIT;
+    } else {
+        // Automatic candidate cleanup: a correct entry removes the digit from
+        // the notes of all peer cells (same row, column, box). Wrong entries
+        // never trigger cleanup because the digit is not truly placed.
+        // The returned change list is integration-ready for a future undo
+        // system: it belongs to this entry's single undo step.
+        cleanupPeerCandidates(candidates, selectedIndex, digit);
     }
 
+    render();
+}
+
+function fillAllNotes() {
+    if (gameLost) {
+        return;
+    }
+
+    // The returned change list is integration-ready for a future undo system:
+    // undoing one auto-fill operation means restoring every change's "before"
+    // candidate set as a single step.
+    autoFillNotes(entries, candidates);
     render();
 }
 
@@ -367,6 +387,12 @@ numberPadElement.appendChild(eraseButton);
 
 notesToggleButton.addEventListener("click", () => {
     toggleNotesMode();
+    if (selectedIndex !== null) {
+        cells[selectedIndex].focus();
+    }
+});
+autoFillButton.addEventListener("click", () => {
+    fillAllNotes();
     if (selectedIndex !== null) {
         cells[selectedIndex].focus();
     }

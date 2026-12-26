@@ -13,6 +13,7 @@
     <link rel="manifest" href="manifest.json">
     <link rel="stylesheet" href="style.css">
     <script src="puzzle.js" defer></script>
+    <script src="notes-logic.js" defer></script>
     <script src="app.js" defer></script>
     <script>
         if ("serviceWorker" in navigator) {
@@ -26,7 +27,10 @@
     <main class="game-shell">
         <h1>Sudoku</h1>
         <p class="instructions">Select an empty square, then tap or type a digit from 1 to 9. Three wrong entries end the game. Use the erase button, Backspace, or Delete to erase one of your entries. Turn notes on to pencil in candidates; enter a candidate again to remove it.</p>
-        <button id="notes-toggle" class="notes-toggle" type="button" aria-pressed="false">Notes: off</button>
+        <div class="notes-controls">
+            <button id="notes-toggle" class="notes-toggle" type="button" aria-pressed="false">Notes: off</button>
+            <button id="auto-fill-notes" class="auto-fill-notes" type="button">Auto-fill notes</button>
+        </div>
         <div id="board" class="sudoku-board" role="group" aria-label="Sudoku board"></div>
         <div id="number-pad" class="number-pad" role="group" aria-label="Number pad"></div>
         <p id="mistake-counter" class="mistake-counter" aria-live="polite">Mistakes: 0/3</p>

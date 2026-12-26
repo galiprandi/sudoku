@@ -187,9 +187,17 @@ noscript {
     background: #dbeafe;
 }
 
+.notes-controls {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 10px;
+    margin: 0 auto 12px;
+}
+
 .notes-toggle {
     display: block;
-    margin: 0 auto 12px;
+    margin: 0;
     padding: 8px 14px;
     border: 2px solid #1a73e8;
     border-radius: 5px;
@@ -210,6 +218,28 @@ noscript {
 .notes-toggle--active:focus {
     color: #ffffff;
     background: #1a73e8;
+}
+
+/* Auto-fill notes is a power tool: visually secondary to the notes toggle. */
+.auto-fill-notes {
+    display: block;
+    margin: 0;
+    padding: 6px 10px;
+    border: 1px solid #9db4d0;
+    border-radius: 5px;
+    color: #526176;
+    background: #ffffff;
+    font: inherit;
+    font-size: 0.8rem;
+    font-weight: 600;
+    cursor: pointer;
+}
+
+.auto-fill-notes:hover,
+.auto-fill-notes:focus {
+    color: #1a73e8;
+    border-color: #1a73e8;
+    background: #e8f1fe;
 }
 
 .cell {
@@ -321,9 +351,17 @@ noscript {
         margin-bottom: 8px;
     }
 
-    .notes-toggle {
+    .notes-controls {
         margin-bottom: 8px;
+    }
+
+    .notes-toggle {
         padding: 6px 12px;
+    }
+
+    .auto-fill-notes {
+        padding: 5px 8px;
+        font-size: 0.72rem;
     }
 
     .number-pad {
