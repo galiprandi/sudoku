@@ -12,13 +12,34 @@
     <title>Sudoku</title>
     <link rel="manifest" href="manifest.json">
     <link rel="stylesheet" href="style.css">
-    <script src="generator.js" defer></script>
     <script src="puzzle.js" defer></script>
     <script src="app.js" defer></script>
     <script>
         if ("serviceWorker" in navigator) {
             window.addEventListener("load", () => {
-                navigator.serviceWorker.register("./service-worker.js");
+                // updateViaCache: "none" keeps the browser HTTP cache out of
+                // service-worker update checks where supported, so a newly
+                // deployed worker is discovered through ordinary reloads
+                // without manual cache clearing.
+                navigator.serviceWorker.register("./service-worker.js", { updateViaCache: "none" })
+                    .then((registration) => {
+                        // Explicitly trigger an update check on load; browsers
+                        // also do this on their own cadence, but doing it here
+                        // makes newly deployed versions discoverable on the
+                        // next ordinary visit.
+                        if (typeof registration.update === "function") {
+                            registration.update().catch(() => {});
+                        }
+                        // When a new worker takes control (after the old
+                        // client's ordinary reload/navigation), the fresh
+                        // assets are already precached; nothing further is
+                        // required here — an in-progress game is never
+                        // interrupted because activation only happens once the
+                        // tab is reloaded or navigated.
+                    })
+                    .catch(() => {
+                        // Registration failure must never break gameplay.
+                    });
             });
         }
     </script>
