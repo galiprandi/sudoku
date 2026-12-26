@@ -9,6 +9,27 @@ const timerElement = document.getElementById("solve-timer");
 const restartButton = document.getElementById("restart-button");
 const notesToggleButton = document.getElementById("notes-toggle");
 const numberPadElement = document.getElementById("number-pad");
+const newGameButton = document.getElementById("new-game-button");
+const difficultyLabel = document.getElementById("difficulty-label");
+const difficultyPicker = document.getElementById("difficulty-picker");
+const difficultyCancelButton = document.getElementById("difficulty-cancel");
+const difficultyOptionButtons = Array.from(document.querySelectorAll(".difficulty-option"));
+
+const DIFFICULTY_DISPLAY_NAMES = {
+    easy: "Easy",
+    medium: "Medium",
+    hard: "Hard",
+    expert: "Expert"
+};
+
+// Mutable puzzle/solution state: replaced wholesale on every new game.
+// The hardcoded SUDOKU_PUZZLE/SUDOKU_SOLUTION from puzzle.js are only a
+// fallback if the generator is unavailable.
+let currentPuzzle = SUDOKU_PUZZLE;
+let currentSolution = SUDOKU_SOLUTION;
+let currentDifficulty = "easy";
+let userHasMadeEntry = false;
+
 const entries = SUDOKU_PUZZLE.map((row) => row.slice());
 const candidates = Array.from({ length: 81 }, () => new Set());
 const cells = [];
@@ -72,7 +93,7 @@ function resetTimer() {
 function isGiven(index) {
     const row = Math.floor(index / 9);
     const column = index % 9;
-    return SUDOKU_PUZZLE[row][column] !== 0;
+    return currentPuzzle[row][column] !== 0;
 }
 
 function cellValue(index) {
@@ -84,7 +105,7 @@ function cellValue(index) {
 function solutionValue(index) {
     const row = Math.floor(index / 9);
     const column = index % 9;
-    return SUDOKU_SOLUTION[row][column];
+    return currentSolution[row][column];
 }
 
 function selectCell(index) {
@@ -229,6 +250,7 @@ function enterDigit(digit) {
         return;
     }
 
+    userHasMadeEntry = true;
     if (notesMode) {
         toggleCandidate(selectedIndex, digit);
         render();
@@ -310,17 +332,58 @@ for (let index = 0; index < 81; index += 1) {
     cells.push(button);
 }
 
-function restartGame() {
+function resetGameState() {
     for (let row = 0; row < 9; row += 1) {
-        entries[row] = SUDOKU_PUZZLE[row].slice();
+        entries[row] = currentPuzzle[row].slice();
     }
     clearAllCandidates();
     selectedIndex = null;
     mistakeCount = 0;
     gameLost = false;
     notesMode = false;
+    userHasMadeEntry = false;
     resetTimer();
+}
+
+function restartGame() {
+    resetGameState();
     render();
+}
+
+function applyGeneratedGame(generated) {
+    currentPuzzle = generated.puzzle;
+    currentSolution = generated.solution;
+    currentDifficulty = generated.difficulty;
+    difficultyLabel.textContent = DIFFICULTY_DISPLAY_NAMES[currentDifficulty] || currentDifficulty;
+    resetGameState();
+    render();
+}
+
+function startNewGame(difficulty) {
+    const generated = generatePuzzle(difficulty);
+    applyGeneratedGame(generated);
+}
+
+function openDifficultyPicker() {
+    difficultyPicker.hidden = false;
+    const activeOption = difficultyOptionButtons.find((button) => button.dataset.difficulty === currentDifficulty);
+    (activeOption || difficultyOptionButtons[0]).focus();
+}
+
+function closeDifficultyPicker() {
+    difficultyPicker.hidden = true;
+    newGameButton.focus();
+}
+
+function gameInProgress() {
+    return userHasMadeEntry && !gameLost && !isSolved();
+}
+
+function handleNewGameClick() {
+    if (gameInProgress() && !window.confirm("Start a new game? Your current progress will be lost.")) {
+        return;
+    }
+    openDifficultyPicker();
 }
 
 const padDigitButtons = [];
@@ -372,6 +435,24 @@ notesToggleButton.addEventListener("click", () => {
     }
 });
 restartButton.addEventListener("click", restartGame);
+newGameButton.addEventListener("click", handleNewGameClick);
+difficultyCancelButton.addEventListener("click", closeDifficultyPicker);
+for (const optionButton of difficultyOptionButtons) {
+    optionButton.addEventListener("click", () => {
+        startNewGame(optionButton.dataset.difficulty);
+        difficultyPicker.hidden = true;
+        newGameButton.focus();
+    });
+}
+difficultyPicker.addEventListener("keydown", (event) => {
+    if (event.key === "Escape") {
+        event.preventDefault();
+        closeDifficultyPicker();
+    }
+});
 boardElement.addEventListener("keydown", handleKeydown);
+
+// First load: a brand-new visitor lands directly in an Easy game.
+startNewGame("easy");
 updateTimerDisplay();
 render();

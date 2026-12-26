@@ -331,3 +331,99 @@ noscript {
         gap: 6px;
     }
 }
+
+/* New-game flow: controls, difficulty label, difficulty picker */
+.game-controls {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 12px;
+    margin: 0 auto 12px;
+}
+
+.new-game-button {
+    min-height: 44px;
+    padding: 10px 20px;
+    border: 0;
+    border-radius: 6px;
+    color: #ffffff;
+    background: #1a73e8;
+    font: inherit;
+    font-weight: 800;
+    cursor: pointer;
+    touch-action: manipulation;
+}
+
+.new-game-button:hover,
+.new-game-button:focus {
+    background: #1558b0;
+}
+
+.difficulty-label {
+    color: #526176;
+    font-size: clamp(0.85rem, 3vw, 0.95rem);
+    font-weight: 700;
+    text-transform: capitalize;
+}
+
+.difficulty-picker {
+    width: min(94vw, 480px);
+    margin: 0 auto 12px;
+    padding: 14px;
+    border: 2px solid #1a73e8;
+    border-radius: 8px;
+    background: #ffffff;
+    box-shadow: 0 8px 24px rgb(29 41 57 / 16%);
+}
+
+.difficulty-picker__title {
+    margin: 0 0 12px;
+    color: #24324a;
+    font-size: 1.05rem;
+    font-weight: 800;
+}
+
+.difficulty-picker__buttons {
+    display: grid;
+    grid-template-columns: repeat(2, 1fr);
+    gap: 10px;
+}
+
+.difficulty-option {
+    min-height: 52px;
+    padding: 12px 10px;
+    border: 2px solid #1a73e8;
+    border-radius: 8px;
+    color: #1a73e8;
+    background: #ffffff;
+    font: inherit;
+    font-size: 1.05rem;
+    font-weight: 800;
+    cursor: pointer;
+    touch-action: manipulation;
+}
+
+.difficulty-option:hover,
+.difficulty-option:focus {
+    background: #e8f1fd;
+}
+
+.difficulty-cancel {
+    min-height: 44px;
+    margin: 12px 0 0;
+    padding: 8px 18px;
+    border: 0;
+    border-radius: 6px;
+    color: #526176;
+    background: transparent;
+    font: inherit;
+    font-weight: 700;
+    cursor: pointer;
+    touch-action: manipulation;
+}
+
+.difficulty-cancel:hover,
+.difficulty-cancel:focus {
+    color: #24324a;
+    text-decoration: underline;
+}
