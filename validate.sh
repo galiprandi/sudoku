@@ -265,9 +265,9 @@ if (!scheme) {
 }
 
 const tokens = scheme.split(/\s+/);
-const allowedTokens = new Set(["light", "only"]);
-if (!tokens.includes("light") || tokens.some((token) => !allowedTokens.has(token))) {
-    console.error(`index.html: meta color-scheme content "${scheme}" must declare light color scheme support without declaring dark`);
+const allowedTokens = new Set(["light", "dark", "only"]);
+if (!tokens.includes("light") || !tokens.includes("dark") || tokens.some((token) => !allowedTokens.has(token))) {
+    console.error(`index.html: meta color-scheme content "${scheme}" must declare both light and dark color scheme support`);
     process.exit(1);
 }
 NODE
@@ -389,6 +389,65 @@ NODE
         cat validate-timer.err >&2
     fi
     rm -f validate-timer.err
+fi
+
+if [ -f style.css ]; then
+    if ! node <<'NODE' 2>validate-css-variables.err
+"use strict";
+
+const fs = require("fs");
+const css = fs.readFileSync("style.css", "utf8");
+
+function invalid(message) {
+    console.error(`style.css: ${message}`);
+    process.exit(1);
+}
+
+// Strip :root and [data-theme="dark"] blocks; inside those, hex colors are
+// allowed because they are variable definitions. Anywhere else in component
+// styles, colors must come from var(--color-*) custom properties.
+const stripped = css.replace(/(:root|\[data-theme="dark"\])\s*\{[^}]*\}/g, " ");
+const hexMatches = stripped.match(/#[0-9a-fA-F]{3,8}\b/g);
+if (hexMatches) {
+    invalid(`hardcoded hex color(s) found outside theme variable definitions: ${[...new Set(hexMatches)].join(", ")}`);
+}
+
+const namedColors = stripped.match(/(?:color|background(?:-color)?|border(?:-[a-z]+)?|box-shadow)\s*:[^;}]*\b(red|blue|green|white|black|gray|grey|yellow|orange|purple|pink)\b/gi);
+if (namedColors) {
+    invalid(`hardcoded named color(s) found outside theme variable definitions: ${[...new Set(namedColors)].join("; ")}`);
+}
+NODE
+    then
+        report_failure "style.css uses hardcoded colors outside the theme variable definitions:"
+        cat validate-css-variables.err >&2
+    fi
+    rm -f validate-css-variables.err
+fi
+
+if [ -f app.js ]; then
+    if ! node <<'NODE' 2>validate-theme-logic.err
+"use strict";
+
+const fs = require("fs");
+const source = fs.readFileSync("app.js", "utf8");
+const requiredFunctions = ["toggleTheme", "applyTheme"];
+const missing = requiredFunctions.filter((name) => !new RegExp(`\\bfunction\\s+${name}\\s*\\(`).test(source));
+
+if (missing.length > 0) {
+    console.error(`app.js: theme logic function(s) missing: ${missing.join(", ")}`);
+    process.exit(1);
+}
+
+if (!/localStorage\.setItem\(\s*"sudoku-theme"/.test(source)) {
+    console.error("app.js: theme preference must persist to localStorage key \"sudoku-theme\"");
+    process.exit(1);
+}
+NODE
+    then
+        report_failure "theme toggle logic is missing or incomplete:"
+        cat validate-theme-logic.err >&2
+    fi
+    rm -f validate-theme-logic.err
 fi
 
 if [ -f verify.js ]; then
