@@ -50,3 +50,34 @@ Environment facts that constrain the method (stable across all passes):
   `buildPath` was not written anywhere (no image generation available;
   code-first is the only path and is not saved). Live-mode config was not
   created (headless run; live iteration needs a human picker).
+
+---
+
+## Pass 2 — document (DESIGN.md baseline)
+
+- **What changed:** `DESIGN.md` created (scan mode) capturing the incumbent
+  visual system as the **pre-redesign baseline**, plus the
+  `.impeccable/design.json` sidecar (schemaVersion 2, extensions/components/
+  narrative), stamped with the engine fingerprint (`designMdFingerprint`
+  sha256 e6278544…). This file is explicitly marked as the baseline and is
+  replaced by the resulting-system document at the end of the pass sequence
+  (pitch done-criterion: DESIGN.md must document the resulting system, not
+  only the old baseline).
+- **Evidence used:** `style.css` (root global stylesheet — the only design
+  asset source; no custom properties, no framework, no token files); the
+  measured rendered geometry via headless Chromium/CDP at 390×844 and
+  1440×900 (board start y=299.4/305.8, instruction block 104.4px tall on
+  mobile, page scroll heights 908/1122, timer below the 844px fold);
+  `manifest.json` theme/background colors; `impeccable detect --json` (source
+  mode: 2 low-contrast hover findings; URL mode at 390×844: instructions
+  bleeding to viewport edges, overused-font arial).
+- **Headless substitution:** document.md Step 3 (qualitative language
+  interview) could not be asked; the qualitative voice was inferred from the
+  approved pitch's characterization of the incumbent (tutorial-page chrome,
+  saturated blue, instruction-first order) and is labeled as the incumbent's
+  character, not as user-approved language for the redesign target.
+- **Intentionally rejected:** no invented tokens (frontmatter contains only
+  values present in `style.css`/`manifest.json`); no seed mode (a coherent
+  incumbent exists); no qualitative-language invention beyond what the pitch
+  and code evidence support; no DESIGN.md claims about the redesigned system
+  (written before any redesign edit).
