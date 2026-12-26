@@ -455,6 +455,91 @@ if [ -f verify.js ]; then
     fi
 fi
 
+if [ ! -f notes-logic.js ]; then
+    report_failure "notes-logic.js is missing"
+else
+    if ! node <<'NODE' 2>validate-notes-logic.err
+"use strict";
+
+const fs = require("fs");
+const source = fs.readFileSync("notes-logic.js", "utf8");
+const requiredFunctions = ["peersOf", "legalCandidates", "autoFillNotes", "cleanupPeerCandidates"];
+const missing = requiredFunctions.filter((name) => !new RegExp(`\\bfunction\\s+${name}\\s*\\(`).test(source));
+
+if (missing.length > 0) {
+    console.error(`notes-logic.js: notes-assistance logic function(s) missing: ${missing.join(", ")}`);
+    process.exit(1);
+}
+NODE
+    then
+        report_failure "notes-assistance logic functions are missing:"
+        cat validate-notes-logic.err >&2
+    fi
+    rm -f validate-notes-logic.err
+fi
+
+if [ -f app.js ]; then
+    if ! node <<'NODE' 2>validate-auto-fill-wiring.err
+"use strict";
+
+const fs = require("fs");
+const source = fs.readFileSync("app.js", "utf8");
+
+if (!/getElementById\(\s*"auto-fill-notes"\s*\)/.test(source)) {
+    console.error("app.js: auto-fill notes button lookup by id \"auto-fill-notes\" is missing");
+    process.exit(1);
+}
+
+if (!/autoFillNotes\(\s*entries\s*,\s*candidates\s*\)/.test(source)) {
+    console.error("app.js: auto-fill button handler is not wired to autoFillNotes(entries, candidates)");
+    process.exit(1);
+}
+
+if (!/cleanupPeerCandidates\(/.test(source)) {
+    console.error("app.js: correct-entry candidate cleanup via cleanupPeerCandidates is missing");
+    process.exit(1);
+}
+NODE
+    then
+        report_failure "auto-fill notes wiring is missing or invalid:"
+        cat validate-auto-fill-wiring.err >&2
+    fi
+    rm -f validate-auto-fill-wiring.err
+fi
+
+if [ ! -f index.html ]; then
+    report_failure "index.html is missing"
+else
+    if ! node <<'NODE' 2>validate-auto-fill-markup.err
+"use strict";
+
+const fs = require("fs");
+const html = fs.readFileSync("index.html", "utf8");
+
+if (!/<button\b[^>]*\bid\s*=\s*"auto-fill-notes"[^>]*>/.test(html)) {
+    console.error("index.html: auto-fill notes button with id \"auto-fill-notes\" is missing");
+    process.exit(1);
+}
+
+if (!/<script\b[^>]*\bsrc\s*=\s*"notes-logic\.js"[^>]*>/.test(html)) {
+    console.error("index.html: script tag for notes-logic.js is missing");
+    process.exit(1);
+}
+NODE
+    then
+        report_failure "auto-fill notes markup is missing or invalid:"
+        cat validate-auto-fill-markup.err >&2
+    fi
+    rm -f validate-auto-fill-markup.err
+fi
+
+if [ -f test-notes.js ]; then
+    echo "validate.sh: running notes-assistance logic tests test-notes.js"
+    if ! node test-notes.js; then
+        report_failure "node test-notes.js failed"
+    fi
+fi
+
 if [ -f test-generator.js ]; then
     echo "validate.sh: running puzzle generator verification test-generator.js"
     # Full contract run: 100 puzzles per difficulty, each uniqueness-checked by
