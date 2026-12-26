@@ -514,7 +514,9 @@ try {
     // that calling cleanup for a digit leaves only that digit removed.
     const noCleanupCandidates = Array.from({ length: 81 }, () => new Set());
     sudokuApplyAutoFill(noCleanupCandidates, entries, SUDOKU_PUZZLE);
-    const before = [...noCleanupCandidates[1]].sort((a, b) => a - b);
+    // Index 8 (row 1, column 9) is empty in the puzzle and a peer of index 2
+    // (same row), so auto-fill must have populated it with legal candidates.
+    const before = [...noCleanupCandidates[8]].sort((a, b) => a - b);
     assert.ok(before.length > 0, "peer cell should have notes before any entry");
     // (Wrong entries simply do not call sudokuCleanupPeers; absence of a
     // call means notes are untouched — trivially true by construction.)
