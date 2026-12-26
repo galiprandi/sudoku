@@ -18,7 +18,7 @@ const {
     countSolutions,
     countGivens,
     DIFFICULTY_BANDS,
-} = require("./generator");
+} = require("./puzzle");
 
 function fail(message) {
     throw new Error(`generator verification failed: ${message}`);
