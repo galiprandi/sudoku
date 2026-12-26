@@ -280,3 +280,75 @@ Environment facts that constrain the method (stable across all passes):
   rather than dropped; the native mid-game `confirm()` kept (quietest
   accessible pattern for a rare destructive check — full dialog
   unification deferred per shape A4).
+
+---
+
+## Pass 6 — layout (board-first structure, stable geometry)
+
+- **Method:** layout.md's two assessments ran inline in the documented
+  order (design assessment first, then the mechanical scan) — a
+  deliberate budget choice; the skill's hard isolation mandate applied to
+  the critique pass, which ran dual-agent. Spatial thesis: three stable
+  zones — status band → dominant board → input cluster; state changes
+  never reflow; overlays (help, difficulty picker) are anchored popovers,
+  not flow blocks; 4-unit spacing scale tokens (`--space-1..5`).
+- **What changed:**
+  - `index.html`: zone topology — `<header class="app-header">` carries
+    the wordmark plus one status group (mistakes + timer, moved up from
+    below the pad); a controls row (New game · difficulty · help
+    disclosure right); the reserved-height status line moved directly
+    under the board; the notes toggle moved into the number-pad cluster;
+    restart stays last (appearing it moves nothing); the difficulty
+    picker became a child of the controls row so it anchors to New game
+    and gained `aria-labelledby` + a title id; board container became
+    `role="grid"`.
+  - `app.js`: board built as 9 `role="row"` rows of `role="gridcell"`
+    buttons with a **roving tabindex** (one tab stop for the whole board)
+    and `aria-selected`; **arrow-key navigation** added (edge-clamped,
+    WCAG grid pattern); notes toggle re-appended after erase in the pad
+    grid; difficulty options get `aria-current` marking the current
+    difficulty (fixes F21); cells' focus no longer relies on JS class
+    toggling alone (CSS `:focus-visible` outline from distill).
+  - `style.css`: board fills the shell (`min(100%, 480px)`, was
+    `min(94vw, 540px)` with heavy page padding); rows via flex column +
+    aspect-ratio 1; number pad rebuilt as a 3×3 **keypad-order** grid
+    (1-2-3 / 4-5-6 / 7-8-9, fixing F5) with a fourth row [Erase span 2 ·
+    Notes] (fixing F8's top-third placement; erase was already worded);
+    help panel and difficulty picker became absolute overlays (fixing
+    F6's Δ246px layout jump); status band, controls row, and message line
+    spacing set on the token scale; removed the obsolete
+    `max-height: 720px` block (adapt rebuilds short-viewport behavior).
+- **Evidence (all headless-Chromium measurements):**
+  - 390×844: board starts **y=103** (baseline 299.4), 366×366 — 94% of
+    the viewport width; page height exactly 844 (baseline scroll 908→908
+    earlier, now no scroll); pad cluster ends y=724 (fully visible);
+    notes toggle 48px in the thumb zone at y=676 (was 38px at y=249).
+  - 1440×900: single column fits entirely — scrollH 900 (baseline 1122);
+    mistakes/timer in the header band (baseline: offscreen at y=996+).
+  - Picker-open state: board and pad byte-identical positions (y=103 /
+    507.8), scrollH unchanged 844 — the baseline's Δ246px jump is gone.
+  - Game-over state: message at y=477 and restart at y=735.8, both in
+    view (baseline: below the fold at 856.9/897.8); no reflow.
+  - Arrow keys: from cell 0, ArrowRight×2+ArrowDown lands on cell 11
+    ("Row 2, column 3") — grid navigation verified.
+  - `detect --scope layout`: **0 findings**; `measure align`: **0
+    findings** at 390×844 and 1440×900 (162 elements); `./validate.sh`
+    green (all wiring regexes, manifest, artifact coverage, SW primitives,
+    400-puzzle generator).
+  - Layout assessment (squint/grouping/rhythm/structure/density/
+    adaptation/extremes): board reads first at both sizes; the three
+    zones group by meaning (status/controls | board | input); rhythm is
+    deliberate (tight band, dominant board, tight pad grid); DOM order
+    matches visual order everywhere including the picker (focus follows
+    the anchor).
+- **Fixes closed from the critique:** F1 (P0, status instruments in view
+  in both scenes), F5 (keypad order), F6 (picker overlay), F8 (notes
+  placement), F21 (aria-current), F25 (grid semantics), F7 (arrow keys),
+  F2-geometry (end state in view; focus management itself lands in
+  harden).
+- **Intentionally rejected:** no two-column desktop layout — one geometry
+  across devices serves the pitch's stable-muscle-memory outcome better
+  than per-viewport reflows (recorded decision); no sticky/fixed
+  positioning (nothing scrolls on the primary scenes anymore); no
+  scrim behind the picker (a transient anchored popover stays quieter;
+  outside-click close is added in harden).

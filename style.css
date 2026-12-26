@@ -1,7 +1,9 @@
 /* Sudoku board styles — maintained by the AI factory lifecycle */
 /* Quiet-instrument system: one restrained accent, muted neutrals, no
-   decorative depth. Tokens carry every color; semantic colors (error,
-   success) are reserved for their meaning and never used as decoration. */
+   decorative depth. Tokens carry every color and spacing value; semantic
+   colors (error, success) are reserved for their meaning and never used
+   as decoration. Three stable zones: status band, board, input cluster.
+   State changes never reflow the page. */
 
 :root {
     --page: #eef0f3;
@@ -21,6 +23,11 @@
     --line: #d3d8de;
     --line-strong: #4a5462;
     --focus: #1f5c96;
+    --space-1: 4px;
+    --space-2: 8px;
+    --space-3: 12px;
+    --space-4: 16px;
+    --space-5: 24px;
 }
 
 * {
@@ -31,65 +38,253 @@ body {
     margin: 0;
     min-height: 100vh;
     display: flex;
-    align-items: center;
+    align-items: flex-start;
     justify-content: center;
-    padding: 24px 12px;
+    padding: var(--space-3);
     color: var(--ink);
     background: var(--page);
     font-family: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
 }
 
 .game-shell {
-    width: min(94vw, 560px);
+    position: relative;
+    width: min(100%, 480px);
     text-align: center;
 }
 
+/* Zone 1: status band. Wordmark left, the two board instruments right. */
+.app-header {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: var(--space-3);
+    margin: 0 0 var(--space-3);
+}
+
 h1 {
-    margin: 0 0 8px;
+    margin: 0;
     color: var(--ink);
     font-size: 1.25rem;
     font-weight: 600;
 }
 
-/* Instructions live behind a compact secondary disclosure so the board owns
-   the prime vertical area; the panel opens over the page, not inside the
-   flow, once layout positions it. */
+.status-group {
+    display: flex;
+    align-items: baseline;
+    gap: var(--space-3);
+    margin: 0;
+}
+
+.mistake-counter {
+    margin: 0;
+    color: var(--ink-muted);
+    font-size: 0.9rem;
+    font-weight: 600;
+}
+
+.mistake-counter--critical {
+    color: var(--error);
+}
+
+.solve-timer {
+    margin: 0;
+    color: var(--ink);
+    font-size: 0.9rem;
+    font-variant-numeric: tabular-nums;
+    font-weight: 600;
+}
+
+/* Zone 1b: controls row — New game, current difficulty, and the secondary
+   help disclosure on the quiet right edge. */
+.controls-row {
+    position: relative;
+    display: flex;
+    align-items: center;
+    gap: var(--space-3);
+    margin: 0 0 var(--space-3);
+}
+
+.new-game-button {
+    min-height: 44px;
+    padding: var(--space-2) var(--space-4);
+    border: 0;
+    border-radius: 6px;
+    color: var(--surface);
+    background: var(--accent);
+    font: inherit;
+    font-weight: 600;
+    cursor: pointer;
+    touch-action: manipulation;
+}
+
+.new-game-button:hover,
+.new-game-button:focus-visible {
+    background: var(--accent-deep);
+}
+
+.difficulty-label {
+    color: var(--ink-muted);
+    font-size: 0.9rem;
+    font-weight: 500;
+    text-transform: capitalize;
+}
+
 .help {
-    max-width: 480px;
-    margin: 0 auto 20px;
-    text-align: left;
+    position: relative;
+    margin-left: auto;
 }
 
 .help__summary {
+    min-height: 44px;
+    display: inline-flex;
+    align-items: center;
+    padding: 0 var(--space-2);
+    border-radius: 6px;
     color: var(--accent);
-    font-size: 0.95rem;
+    font-size: 0.9rem;
+    font-weight: 500;
     cursor: pointer;
-    list-style-position: inside;
+    list-style: none;
+}
+
+.help__summary::-webkit-details-marker {
+    display: none;
+}
+
+.help__summary::after {
+    content: "";
+    display: inline-block;
+    width: 6px;
+    height: 6px;
+    margin-left: 6px;
+    border-right: 1.5px solid currentcolor;
+    border-bottom: 1.5px solid currentcolor;
+    transform: rotate(45deg);
+    transition: none;
+}
+
+.help[open] .help__summary::after {
+    transform: rotate(225deg);
 }
 
 .help__summary:hover,
-.help__summary:focus {
-    color: var(--accent-deep);
+.help__summary:focus-visible {
     background: var(--hover-tint);
 }
 
+/* The help panel opens as an overlay: nothing in the flow moves. */
 .help__panel {
-    margin: 8px 0 0;
+    position: absolute;
+    top: calc(100% + var(--space-2));
+    right: 0;
+    z-index: 4;
+    width: min(21rem, calc(100vw - 2 * var(--space-3)));
+    padding: var(--space-3) var(--space-4);
+    border: 1px solid var(--line-strong);
+    border-radius: 8px;
+    background: var(--surface);
+    text-align: left;
+}
+
+.help__panel p {
+    margin: 0;
     color: var(--ink-muted);
-    font-size: 0.9rem;
+    font-size: 0.85rem;
     line-height: 1.45;
 }
 
-.sudoku-board {
+/* Difficulty picker: a transient overlay anchored under the controls row.
+   Opening it never reflows the board or the input cluster. */
+.difficulty-picker {
+    position: absolute;
+    top: calc(100% + var(--space-2));
+    left: 0;
+    z-index: 5;
+    width: min(100%, 20rem);
+    margin: 0;
+    padding: var(--space-3);
+    border: 1px solid var(--line-strong);
+    border-radius: 8px;
+    background: var(--surface);
+}
+
+.difficulty-picker__title {
+    margin: 0 0 var(--space-3);
+    color: var(--ink);
+    font-size: 1rem;
+    font-weight: 600;
+    text-align: left;
+}
+
+.difficulty-picker__buttons {
     display: grid;
-    grid-template-columns: repeat(9, 1fr);
-    width: min(94vw, 540px);
+    grid-template-columns: repeat(2, 1fr);
+    gap: var(--space-2);
+}
+
+.difficulty-option {
+    min-height: 44px;
+    padding: var(--space-2);
+    border: 1px solid var(--accent);
+    border-radius: 6px;
+    color: var(--accent);
+    background: var(--surface);
+    font: inherit;
+    font-size: 0.95rem;
+    font-weight: 600;
+    cursor: pointer;
+    touch-action: manipulation;
+}
+
+.difficulty-option:hover,
+.difficulty-option:focus-visible {
+    background: var(--hover-tint);
+}
+
+.difficulty-option[aria-current="true"] {
+    color: var(--accent-deep);
+    border-color: var(--accent-deep);
+    border-width: 2px;
+}
+
+.difficulty-cancel {
+    min-height: 44px;
+    margin: var(--space-3) 0 0;
+    padding: var(--space-2) var(--space-4);
+    border: 0;
+    border-radius: 6px;
+    color: var(--ink-muted);
+    background: transparent;
+    font: inherit;
+    font-weight: 500;
+    cursor: pointer;
+    touch-action: manipulation;
+}
+
+.difficulty-cancel:hover,
+.difficulty-cancel:focus-visible {
+    color: var(--ink);
+    text-decoration: underline;
+}
+
+/* Zone 2: the board — the dominant object. */
+.sudoku-board {
+    display: flex;
+    flex-direction: column;
+    width: 100%;
     aspect-ratio: 1;
-    margin: 0 auto;
+    margin: 0;
     overflow: hidden;
     border: 2px solid var(--line-strong);
     border-radius: 6px;
     background: var(--surface);
+}
+
+.board-row {
+    display: grid;
+    grid-template-columns: repeat(9, 1fr);
+    flex: 1;
+    min-height: 0;
 }
 
 .cell {
@@ -163,43 +358,13 @@ h1 {
     opacity: 0.72;
 }
 
-.mistake-counter {
-    margin: 14px 0 0;
-    color: var(--ink-muted);
-    font-size: 0.95rem;
-    font-weight: 600;
-}
-
-.solve-timer {
-    margin: 6px 0 0;
-    color: var(--ink);
-    font-size: 1rem;
-    font-variant-numeric: tabular-nums;
-    font-weight: 600;
-}
-
-.restart-button {
-    margin: 14px 0 0;
-    padding: 10px 18px;
-    border: 0;
-    border-radius: 5px;
-    color: var(--surface);
-    background: var(--accent);
-    font: inherit;
-    font-weight: 600;
-    cursor: pointer;
-}
-
-.restart-button:hover,
-.restart-button:focus-visible {
-    background: var(--accent-deep);
-}
-
+/* Reserved-height status line directly under the board: outcome messages
+   appear in view without moving anything. */
 .status-message {
-    min-height: 1.6em;
-    margin: 18px 0 0;
+    min-height: 1.5em;
+    margin: var(--space-2) 0;
     color: var(--success);
-    font-size: 1.05rem;
+    font-size: 0.95rem;
     font-weight: 600;
 }
 
@@ -209,12 +374,6 @@ h1 {
 
 .sudoku-board--complete {
     border-color: var(--success);
-}
-
-noscript {
-    display: block;
-    padding: 16px;
-    text-align: center;
 }
 
 /* Smart highlighting: quiet scanning aids. Ordering matters — peer is
@@ -246,37 +405,13 @@ noscript {
 .cell--error,
 .cell--error:hover,
 .cell--error.cell--conflict,
-.cell--error.cell--conflict:hover {
+.cell--error.cell--conflict:hover,
+.cell--error.cell--selected {
     background: var(--error-tint);
 }
 
 .cell__note--active {
     color: var(--accent-deep);
-}
-
-.notes-toggle {
-    display: block;
-    margin: 0 auto 12px;
-    padding: 8px 14px;
-    border: 1px solid var(--accent);
-    border-radius: 5px;
-    color: var(--accent);
-    background: var(--surface);
-    font: inherit;
-    font-weight: 600;
-    cursor: pointer;
-}
-
-.notes-toggle:hover,
-.notes-toggle:focus-visible {
-    background: var(--hover-tint);
-}
-
-.notes-toggle--active,
-.notes-toggle--active:hover,
-.notes-toggle--active:focus-visible {
-    color: var(--surface);
-    background: var(--accent);
 }
 
 .cell {
@@ -308,13 +443,15 @@ noscript {
     z-index: 2;
 }
 
-/* On-screen number pad */
+/* Zone 3: input cluster — keypad-order digits, erase with a visible word,
+   and the notes toggle in the same grid, so placement stays identical in
+   every state and every session. */
 .number-pad {
     display: grid;
-    grid-template-columns: repeat(5, 1fr);
-    gap: 8px;
-    width: min(94vw, 540px);
-    margin: 14px auto 0;
+    grid-template-columns: repeat(3, 1fr);
+    gap: var(--space-2);
+    width: 100%;
+    margin: 0;
 }
 
 .pad-button {
@@ -324,15 +461,15 @@ noscript {
     align-items: center;
     justify-content: center;
     min-width: 44px;
-    min-height: 44px;
+    min-height: 48px;
     margin: 0;
-    padding: 6px 4px;
+    padding: var(--space-1);
     border: 1px solid var(--line-strong);
     border-radius: 6px;
     color: var(--accent);
     background: var(--surface);
     font-family: inherit;
-    font-size: clamp(1.2rem, 5vw, 1.6rem);
+    font-size: 1.25rem;
     font-weight: 600;
     line-height: 1.1;
     cursor: pointer;
@@ -346,13 +483,14 @@ noscript {
 }
 
 .pad-button--erase {
+    grid-column: span 2;
     color: var(--ink-muted);
-    font-size: clamp(1.1rem, 4.5vw, 1.4rem);
+    font-size: 1rem;
 }
 
 .pad-button__count {
     color: var(--ink-muted);
-    font-size: clamp(0.6rem, 2.4vw, 0.75rem);
+    font-size: 0.7rem;
     font-weight: 500;
 }
 
@@ -369,45 +507,39 @@ noscript {
     color: var(--ink-muted);
 }
 
-/* Keep the board usable on small portrait viewports (e.g. 360x640) */
-@media (max-height: 720px) {
-    body {
-        padding: 8px 12px;
-        align-items: flex-start;
-    }
-
-    h1 {
-        font-size: 1.1rem;
-        margin-bottom: 4px;
-    }
-
-    .help {
-        margin-bottom: 8px;
-    }
-
-    .notes-toggle {
-        margin-bottom: 8px;
-        padding: 6px 12px;
-    }
-
-    .number-pad {
-        margin-top: 8px;
-        gap: 6px;
-    }
+.notes-toggle {
+    min-height: 48px;
+    margin: 0;
+    border: 1px solid var(--line-strong);
+    border-radius: 6px;
+    color: var(--accent);
+    background: var(--surface);
+    font: inherit;
+    font-size: 0.95rem;
+    font-weight: 600;
+    cursor: pointer;
+    touch-action: manipulation;
+    user-select: none;
 }
 
-/* New-game flow: controls, difficulty label, difficulty picker */
-.game-controls {
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    gap: 12px;
-    margin: 0 auto 12px;
+.notes-toggle:hover,
+.notes-toggle:focus-visible {
+    background: var(--hover-tint);
 }
 
-.new-game-button {
+.notes-toggle--active,
+.notes-toggle--active:hover,
+.notes-toggle--active:focus-visible {
+    color: var(--surface);
+    background: var(--accent);
+    border-color: var(--accent);
+}
+
+/* Game-over recovery: appears last so showing it never moves anything. */
+.restart-button {
+    margin: var(--space-3) 0 0;
+    padding: var(--space-2) var(--space-4);
     min-height: 44px;
-    padding: 10px 20px;
     border: 0;
     border-radius: 6px;
     color: var(--surface);
@@ -418,81 +550,13 @@ noscript {
     touch-action: manipulation;
 }
 
-.new-game-button:hover,
-.new-game-button:focus-visible {
+.restart-button:hover,
+.restart-button:focus-visible {
     background: var(--accent-deep);
 }
 
-.difficulty-label {
-    color: var(--ink-muted);
-    font-size: 0.95rem;
-    font-weight: 500;
-    text-transform: capitalize;
-}
-
-.difficulty-picker {
-    width: min(94vw, 480px);
-    margin: 0 auto 12px;
-    padding: 14px;
-    border: 1px solid var(--line-strong);
-    border-radius: 8px;
-    background: var(--surface);
-}
-
-.difficulty-picker__title {
-    margin: 0 0 12px;
-    color: var(--ink);
-    font-size: 1.05rem;
-    font-weight: 600;
-}
-
-.difficulty-picker__buttons {
-    display: grid;
-    grid-template-columns: repeat(2, 1fr);
-    gap: 10px;
-}
-
-.difficulty-option {
-    min-height: 52px;
-    padding: 12px 10px;
-    border: 1px solid var(--accent);
-    border-radius: 8px;
-    color: var(--accent);
-    background: var(--surface);
-    font: inherit;
-    font-size: 1.05rem;
-    font-weight: 600;
-    cursor: pointer;
-    touch-action: manipulation;
-}
-
-.difficulty-option:hover,
-.difficulty-option:focus-visible {
-    background: var(--hover-tint);
-}
-
-.difficulty-option[aria-current="true"] {
-    border-width: 2px;
-    color: var(--accent-deep);
-    border-color: var(--accent-deep);
-}
-
-.difficulty-cancel {
-    min-height: 44px;
-    margin: 12px 0 0;
-    padding: 8px 18px;
-    border: 0;
-    border-radius: 6px;
-    color: var(--ink-muted);
-    background: transparent;
-    font: inherit;
-    font-weight: 500;
-    cursor: pointer;
-    touch-action: manipulation;
-}
-
-.difficulty-cancel:hover,
-.difficulty-cancel:focus-visible {
-    color: var(--ink);
-    text-decoration: underline;
+noscript {
+    display: block;
+    padding: var(--space-4);
+    text-align: center;
 }

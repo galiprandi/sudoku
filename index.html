@@ -46,33 +46,38 @@
 </head>
 <body>
     <main class="game-shell">
-        <h1 class="wordmark">Sudoku</h1>
-        <details class="help">
-            <summary class="help__summary">How to play</summary>
-            <div class="help__panel">
-                <p>Select an empty square, then tap or type a digit from 1 to 9. Three wrong entries end the game. Use the erase button, Backspace, or Delete to erase one of your entries. Turn notes on to pencil in candidates; enter a candidate again to remove it.</p>
+        <header class="app-header">
+            <h1 class="wordmark">Sudoku</h1>
+            <div class="status-group">
+                <p id="mistake-counter" class="mistake-counter" aria-live="polite">Mistakes: 0/3</p>
+                <p id="solve-timer" class="solve-timer" role="timer" aria-label="Elapsed solve time">00:00</p>
             </div>
-        </details>
-        <div class="game-controls">
+        </header>
+        <div class="controls-row">
             <button id="new-game-button" class="new-game-button" type="button">New game</button>
             <span id="difficulty-label" class="difficulty-label">Easy</span>
-        </div>
-        <div id="difficulty-picker" class="difficulty-picker" role="dialog" aria-label="Choose difficulty" hidden>
-            <p class="difficulty-picker__title">New game difficulty</p>
-            <div class="difficulty-picker__buttons">
-                <button type="button" class="difficulty-option" data-difficulty="easy">Easy</button>
-                <button type="button" class="difficulty-option" data-difficulty="medium">Medium</button>
-                <button type="button" class="difficulty-option" data-difficulty="hard">Hard</button>
-                <button type="button" class="difficulty-option" data-difficulty="expert">Expert</button>
+            <details class="help">
+                <summary class="help__summary">How to play</summary>
+                <div class="help__panel">
+                    <p>Select an empty square, then tap or type a digit from 1 to 9. Three wrong entries end the game. Use the erase button, Backspace, or Delete to erase one of your entries. Turn notes on to pencil in candidates; enter a candidate again to remove it.</p>
+                </div>
+            </details>
+            <div id="difficulty-picker" class="difficulty-picker" role="dialog" aria-labelledby="difficulty-picker-title" hidden>
+                <p class="difficulty-picker__title" id="difficulty-picker-title">New game difficulty</p>
+                <div class="difficulty-picker__buttons">
+                    <button type="button" class="difficulty-option" data-difficulty="easy">Easy</button>
+                    <button type="button" class="difficulty-option" data-difficulty="medium">Medium</button>
+                    <button type="button" class="difficulty-option" data-difficulty="hard">Hard</button>
+                    <button type="button" class="difficulty-option" data-difficulty="expert">Expert</button>
+                </div>
+                <button type="button" id="difficulty-cancel" class="difficulty-cancel">Cancel</button>
             </div>
-            <button type="button" id="difficulty-cancel" class="difficulty-cancel">Cancel</button>
         </div>
-        <button id="notes-toggle" class="notes-toggle" type="button" aria-pressed="false">Notes: off</button>
-        <div id="board" class="sudoku-board" role="group" aria-label="Sudoku board"></div>
-        <div id="number-pad" class="number-pad" role="group" aria-label="Number pad"></div>
-        <p id="mistake-counter" class="mistake-counter" aria-live="polite">Mistakes: 0/3</p>
-        <p id="solve-timer" class="solve-timer" role="timer" aria-label="Elapsed solve time">00:00</p>
+        <div id="board" class="sudoku-board" role="grid" aria-label="Sudoku board"></div>
         <p id="message" class="status-message" role="status" aria-live="polite"></p>
+        <div id="number-pad" class="number-pad" role="group" aria-label="Number pad and notes">
+            <button id="notes-toggle" class="notes-toggle" type="button" aria-pressed="false">Notes: off</button>
+        </div>
         <button id="restart-button" class="restart-button" type="button" hidden>Restart game</button>
     </main>
     <noscript>This Sudoku game requires JavaScript.</noscript>

@@ -212,6 +212,10 @@ function updateCell(index) {
     button.classList.toggle("cell--same-value", index !== selectedIndex && selectedValue !== 0 && value === selectedValue);
     button.classList.toggle("cell--conflict", isConflicted(index));
     button.disabled = gameLost;
+    // Roving tabindex: exactly one cell (the selected one, or the first cell
+    // before any selection) is in the tab order; arrow keys reach the rest.
+    button.tabIndex = (selectedIndex === null ? index === 0 : index === selectedIndex) ? 0 : -1;
+    button.setAttribute("aria-selected", index === selectedIndex ? "true" : "false");
 
     const candidateDescription = showCandidates ? `, candidates ${candidateValues(index).join(", ")}` : "";
     button.setAttribute(
@@ -328,7 +332,43 @@ function handleKeydown(event) {
     if (event.key === "Backspace" || event.key === "Delete" || event.key === "0") {
         event.preventDefault();
         clearEntry();
+        return;
     }
+
+    if (event.key === "ArrowLeft" || event.key === "ArrowRight"
+        || event.key === "ArrowUp" || event.key === "ArrowDown") {
+        // Grid navigation: arrow keys move cell selection and focus without
+        // wrapping past the board edges. The board uses a roving tabindex,
+        // so Tab reaches one cell and arrows cover the rest (WCAG grid pattern).
+        event.preventDefault();
+        const current = selectedIndex === null ? 0 : selectedIndex;
+        let row = Math.floor(current / 9);
+        let column = current % 9;
+        if (event.key === "ArrowLeft") {
+            column = Math.max(0, column - 1);
+        } else if (event.key === "ArrowRight") {
+            column = Math.min(8, column + 1);
+        } else if (event.key === "ArrowUp") {
+            row = Math.max(0, row - 1);
+        } else {
+            row = Math.min(8, row + 1);
+        }
+        const next = row * 9 + column;
+        selectCell(next);
+        cells[next].focus();
+    }
+}
+
+// Board construction: 9 rows of 9 cells so the board carries real grid
+// semantics (role=grid > role=row > role=gridcell) and one tab stop per
+// board (roving tabindex; arrow keys navigate).
+const boardRows = [];
+for (let rowIndex = 0; rowIndex < 9; rowIndex += 1) {
+    const rowElement = document.createElement("div");
+    rowElement.className = "board-row";
+    rowElement.setAttribute("role", "row");
+    boardElement.appendChild(rowElement);
+    boardRows.push(rowElement);
 }
 
 for (let index = 0; index < 81; index += 1) {
@@ -341,6 +381,8 @@ for (let index = 0; index < 81; index += 1) {
     button.type = "button";
     button.className = "cell";
     button.dataset.index = String(index);
+    button.setAttribute("role", "gridcell");
+    button.tabIndex = index === 0 ? 0 : -1;
     notesElement.className = "cell__notes";
     notesElement.setAttribute("aria-hidden", "true");
     valueElement.className = "cell__value";
@@ -363,7 +405,7 @@ for (let index = 0; index < 81; index += 1) {
         selectCell(index);
     });
     button.addEventListener("focus", () => selectCell(index));
-    boardElement.appendChild(button);
+    boardRows[row].appendChild(button);
     cells.push(button);
 }
 
@@ -400,6 +442,14 @@ function startNewGame(difficulty) {
 }
 
 function openDifficultyPicker() {
+    // Mark the current difficulty so the player recognizes it instead of
+    // recalling it (aria-current plus a visual cue from the stylesheet).
+    for (const optionButton of difficultyOptionButtons) {
+        optionButton.setAttribute(
+            "aria-current",
+            optionButton.dataset.difficulty === currentDifficulty ? "true" : "false"
+        );
+    }
     difficultyPicker.hidden = false;
     const activeOption = difficultyOptionButtons.find((button) => button.dataset.difficulty === currentDifficulty);
     (activeOption || difficultyOptionButtons[0]).focus();
@@ -462,6 +512,10 @@ eraseButton.addEventListener("click", () => {
     restoreCellFocus();
 });
 numberPadElement.appendChild(eraseButton);
+
+// The notes toggle lives in the input cluster: after the erase button, as
+// the third grid slot of the pad's last row (erase spans the first two).
+numberPadElement.appendChild(notesToggleButton);
 
 notesToggleButton.addEventListener("click", () => {
     toggleNotesMode();
