@@ -8,6 +8,7 @@ const mistakeCounterElement = document.getElementById("mistake-counter");
 const timerElement = document.getElementById("solve-timer");
 const restartButton = document.getElementById("restart-button");
 const notesToggleButton = document.getElementById("notes-toggle");
+const autoFillNotesButton = document.getElementById("autofill-notes");
 const entries = SUDOKU_PUZZLE.map((row) => row.slice());
 const candidates = Array.from({ length: 81 }, () => new Set());
 const cells = [];
@@ -123,6 +124,33 @@ function toggleNotesMode() {
     render();
 }
 
+// Undo/redo integration note: the codebase does not yet provide undo/redo.
+// The notes operations below are therefore structured to be integration-
+// ready: each automatic operation captures a complete, self-contained undo
+// payload (prior notes for every cell in the case of auto-fill, and the
+// exact list of peer-note removals in the case of entry cleanup) as a
+// single unit. When undo/redo is added, one journal entry per payload below
+// yields exactly the required semantics: auto-fill = one undo step, and a
+// correct entry's cascade cleanup = part of that entry's single undo step.
+// The most recent payload is kept in `lastNotesUndoPayload` as a seam for
+// that future integration.
+
+let lastNotesUndoPayload = null;
+
+function autoFillNotes() {
+    if (gameLost) {
+        return;
+    }
+
+    const priorNotes = sudokuApplyAutoFill(candidates, entries, SUDOKU_PUZZLE);
+    lastNotesUndoPayload = { type: "auto-fill", priorNotes };
+    render();
+
+    if (selectedIndex !== null) {
+        cells[selectedIndex].focus();
+    }
+}
+
 function updateCell(index) {
     const button = cells[index];
     const notesElement = button.querySelector(".cell__notes");
@@ -217,6 +245,13 @@ function enterDigit(digit) {
     if (digit !== solutionValue(selectedIndex)) {
         mistakeCount += 1;
         gameLost = mistakeCount >= MISTAKE_LIMIT;
+    } else {
+        // Correct entry: automatically remove the digit from every peer
+        // cell's notes (same row, column, box). The removal list is part of
+        // the entry's single undo payload — see the undo-integration note
+        // near autoFillNotes.
+        const removals = sudokuCleanupPeers(candidates, selectedIndex, digit);
+        lastNotesUndoPayload = { type: "entry-cleanup", index: selectedIndex, digit, removals };
     }
 
     render();
@@ -302,6 +337,7 @@ notesToggleButton.addEventListener("click", () => {
         cells[selectedIndex].focus();
     }
 });
+autoFillNotesButton.addEventListener("click", autoFillNotes);
 restartButton.addEventListener("click", restartGame);
 boardElement.addEventListener("keydown", handleKeydown);
 updateTimerDisplay();

@@ -187,9 +187,17 @@ noscript {
     background: #dbeafe;
 }
 
+.notes-controls {
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    gap: 10px;
+    margin: 0 auto 12px;
+}
+
 .notes-toggle {
     display: block;
-    margin: 0 auto 12px;
+    margin: 0;
     padding: 8px 14px;
     border: 2px solid #1a73e8;
     border-radius: 5px;
@@ -198,6 +206,27 @@ noscript {
     font: inherit;
     font-weight: 800;
     cursor: pointer;
+}
+
+.autofill-notes {
+    display: block;
+    margin: 0;
+    padding: 6px 10px;
+    border: 1px solid #9ab3d4;
+    border-radius: 5px;
+    color: #526176;
+    background: #ffffff;
+    font: inherit;
+    font-size: 0.82em;
+    font-weight: 400;
+    cursor: pointer;
+}
+
+.autofill-notes:hover,
+.autofill-notes:focus {
+    color: #1a73e8;
+    border-color: #1a73e8;
+    background: #e8f1fe;
 }
 
 .notes-toggle:hover,
