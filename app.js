@@ -145,6 +145,35 @@ function toggleNotesMode() {
     render();
 }
 
+function sharesUnitWith(firstIndex, secondIndex) {
+    if (firstIndex === secondIndex) {
+        return false;
+    }
+    const firstRow = Math.floor(firstIndex / 9);
+    const firstColumn = firstIndex % 9;
+    const secondRow = Math.floor(secondIndex / 9);
+    const secondColumn = secondIndex % 9;
+    return firstRow === secondRow
+        || firstColumn === secondColumn
+        || (Math.floor(firstRow / 3) === Math.floor(secondRow / 3)
+            && Math.floor(firstColumn / 3) === Math.floor(secondColumn / 3));
+}
+
+// True when the cell's non-zero digit is duplicated in its row, column, or
+// 3x3 box — regardless of whether the digits are givens or user entries.
+function isConflicted(index) {
+    const value = cellValue(index);
+    if (value === 0) {
+        return false;
+    }
+    for (let other = 0; other < 81; other += 1) {
+        if (other !== index && cellValue(other) === value && sharesUnitWith(index, other)) {
+            return true;
+        }
+    }
+    return false;
+}
+
 function updateCell(index) {
     const button = cells[index];
     const notesElement = button.querySelector(".cell__notes");
@@ -159,10 +188,15 @@ function updateCell(index) {
     valueElement.textContent = value === 0 ? "" : String(value);
     notesElement.replaceChildren();
 
+    const selectedValue = selectedIndex === null ? 0 : cellValue(selectedIndex);
+
     if (showCandidates) {
         for (let digit = 1; digit <= 9; digit += 1) {
             const noteElement = document.createElement("span");
             noteElement.className = "cell__note";
+            if (selectedValue !== 0 && digit === selectedValue && cellCandidates.has(digit)) {
+                noteElement.classList.add("cell__note--active");
+            }
             noteElement.textContent = cellCandidates.has(digit) ? String(digit) : "";
             notesElement.appendChild(noteElement);
         }
@@ -171,11 +205,12 @@ function updateCell(index) {
     button.classList.toggle("cell--given", given);
     button.classList.toggle("cell--correct", !given && value !== 0 && value === solutionValue(index));
     button.classList.toggle("cell--has-notes", showCandidates);
-    const selectedValue = selectedIndex === null ? 0 : cellValue(selectedIndex);
 
     button.classList.toggle("cell--error", !given && value !== 0 && value !== solutionValue(index));
     button.classList.toggle("cell--selected", index === selectedIndex);
-    button.classList.toggle("cell--same-value", selectedValue !== 0 && value === selectedValue);
+    button.classList.toggle("cell--peer", selectedIndex !== null && index !== selectedIndex && sharesUnitWith(index, selectedIndex));
+    button.classList.toggle("cell--same-value", index !== selectedIndex && selectedValue !== 0 && value === selectedValue);
+    button.classList.toggle("cell--conflict", isConflicted(index));
     button.disabled = gameLost;
 
     const candidateDescription = showCandidates ? `, candidates ${candidateValues(index).join(", ")}` : "";

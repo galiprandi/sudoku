@@ -82,13 +82,8 @@ h1 {
 
 .cell--given {
     color: #172033;
-    background: #e4e9f1;
     font-weight: 800;
     cursor: default;
-}
-
-.cell--given:hover {
-    background: #e4e9f1;
 }
 
 .cell--correct {
@@ -183,8 +178,33 @@ noscript {
     text-align: center;
 }
 
-.cell--same-value {
-    background: #dbeafe;
+/* Smart highlighting: subtle scanning aids on the minimal light theme.
+   Ordering matters — peer is subtlest, same-value stronger, conflict
+   strongest; the selected cell stays distinct via its inset ring. */
+.cell--peer {
+    background: #eef3fa;
+}
+
+.cell--peer:hover {
+    background: #e6eef8;
+}
+
+.cell--same-value,
+.cell--same-value:hover {
+    background: #c3d9f8;
+}
+
+.cell--conflict,
+.cell--conflict:hover {
+    background: #f6cccc;
+}
+
+.cell--conflict.cell--selected {
+    background: #f6cccc;
+}
+
+.cell__note--active {
+    color: #1769aa;
 }
 
 .notes-toggle {
