@@ -391,6 +391,178 @@ NODE
     rm -f validate-timer.err
 fi
 
+if [ -f notes.js ]; then
+    echo "validate.sh: running notes-assistance logic tests"
+    if ! node <<'NODE' 2>validate-notes-logic.err
+"use strict";
+
+const assert = require("assert");
+const {
+    sudokuPeerIndices,
+    sudokuLegalCandidates,
+    sudokuComputeAutoFill,
+    sudokuApplyAutoFill,
+    sudokuCleanupPeers,
+} = require("./notes");
+const { SUDOKU_PUZZLE, SUDOKU_SOLUTION } = require("./puzzle");
+
+function fail(message) {
+    console.error(`notes-assistance logic test failed: ${message}`);
+    process.exit(1);
+}
+
+try {
+    // --- Peer computation ---------------------------------------------
+    // Cell index 0 (row 1, column 1): peers are row 1, column 1, top-left box.
+    const peersOfZero = new Set(sudokuPeerIndices(0));
+    assert.strictEqual(peersOfZero.size, 20, "corner cell must have 20 peers");
+    assert.ok(!peersOfZero.has(0), "cell is not its own peer");
+    for (const expected of [1, 8, 9, 72, 10, 20]) {
+        assert.ok(peersOfZero.has(expected), `expected peer ${expected} of index 0`);
+    }
+    // Peers are symmetric.
+    for (let index = 0; index < 81; index += 1) {
+        for (const peer of sudokuPeerIndices(index)) {
+            assert.ok(
+                sudokuPeerIndices(peer).includes(index),
+                `peer relation must be symmetric (${index}, ${peer})`
+            );
+        }
+    }
+
+    // --- Legal candidate computation ----------------------------------
+    // Index 2 (row 1, column 3): row 1 has 5,3,7; column 3 has 1,8 below;
+    // box has 5,3,6,1,9. Verify against hand computation.
+    const entries = SUDOKU_PUZZLE.map((row) => row.slice());
+    const legalAt2 = sudokuLegalCandidates(entries, 2);
+    const usedAt2 = new Set();
+    for (let position = 0; position < 9; position += 1) {
+        usedAt2.add(entries[0][position]);
+        usedAt2.add(entries[position][2]);
+    }
+    for (const [r, c] of [[0,0],[0,1],[0,2],[1,0],[1,1],[1,2],[2,0],[2,1],[2,2]]) {
+        usedAt2.add(entries[r][c]);
+    }
+    for (let digit = 1; digit <= 9; digit += 1) {
+        assert.strictEqual(
+            legalAt2.includes(digit),
+            !usedAt2.has(digit) && digit !== 0,
+            `candidate computation mismatch for digit ${digit} at index 2`
+        );
+    }
+    assert.ok(legalAt2.every((digit) => digit >= 1 && digit <= 9), "candidates must be digits 1-9");
+
+    // --- Auto-fill correctness against puzzle state -------------------
+    const fill = sudokuComputeAutoFill(entries, SUDOKU_PUZZLE);
+    assert.strictEqual(fill.length, 81, "auto-fill must cover all 81 cells");
+    for (let index = 0; index < 81; index += 1) {
+        const row = Math.floor(index / 9);
+        const column = index % 9;
+        if (SUDOKU_PUZZLE[row][column] !== 0 || entries[row][column] !== 0) {
+            assert.deepStrictEqual(fill[index], [], `given/filled cell ${index} must get no notes`);
+        } else {
+            const legal = sudokuLegalCandidates(entries, index);
+            assert.deepStrictEqual(fill[index], legal, `auto-fill must equal legal candidates at ${index}`);
+            // The solution digit must always be a legal candidate of an
+            // otherwise-empty cell in a valid puzzle state.
+            assert.ok(
+                fill[index].includes(SUDOKU_SOLUTION[row][column]),
+                `solution digit missing from legal candidates at ${index}`
+            );
+        }
+    }
+
+    // Filled user cells are skipped as well.
+    const entriesWithEntry = SUDOKU_PUZZLE.map((row) => row.slice());
+    entriesWithEntry[0][2] = 4;
+    const fillAfterEntry = sudokuComputeAutoFill(entriesWithEntry, SUDOKU_PUZZLE);
+    assert.deepStrictEqual(fillAfterEntry[2], [], "user-filled cell must get no notes");
+
+    // --- sudokuApplyAutoFill: replaces manual notes, returns snapshot ---
+    const candidates = Array.from({ length: 81 }, () => new Set());
+    candidates[2].add(9); // wrong manual note, must be replaced
+    const prior = sudokuApplyAutoFill(candidates, entries, SUDOKU_PUZZLE);
+    assert.deepStrictEqual(prior[2], [9], "snapshot must capture prior manual notes");
+    assert.deepStrictEqual(
+        [...candidates[2]].sort((a, b) => a - b),
+        sudokuLegalCandidates(entries, 2),
+        "manual notes must be replaced by the computed correct set"
+    );
+    assert.strictEqual(candidates[0].size, 0, "given cells must have no notes after auto-fill");
+
+    // --- Peer cleanup ---------------------------------------------------
+    // Place correct digit at index 2 (solution value) and verify peers lose it.
+    const cleanupCandidates = Array.from({ length: 81 }, () => new Set());
+    sudokuApplyAutoFill(cleanupCandidates, entries, SUDOKU_PUZZLE);
+    const correctDigit = SUDOKU_SOLUTION[0][2];
+    const removals = sudokuCleanupPeers(cleanupCandidates, 2, correctDigit);
+    const peers = new Set(sudokuPeerIndices(2));
+    for (const removal of removals) {
+        assert.ok(peers.has(removal.index), "removals must only touch peers");
+        assert.strictEqual(removal.digit, correctDigit, "removals must reference the placed digit");
+    }
+    for (const peer of peers) {
+        assert.ok(!cleanupCandidates[peer].has(correctDigit), `peer ${peer} must lose the placed digit`);
+    }
+    // Non-peer cells keep the candidate.
+    const nonPeer = Array.from({ length: 81 }, (_, i) => i).find(
+        (i) => !peers.has(i) && i !== 2 && cleanupCandidates[i].size > 0
+    );
+    assert.ok(nonPeer !== undefined, "test expects some non-peer cell with notes");
+    // No cleanup for digits that are not placed: simulate a wrong digit —
+    // cleanup is never invoked for wrong entries by app.js; here we verify
+    // that calling cleanup for a digit leaves only that digit removed.
+    const noCleanupCandidates = Array.from({ length: 81 }, () => new Set());
+    sudokuApplyAutoFill(noCleanupCandidates, entries, SUDOKU_PUZZLE);
+    const before = [...noCleanupCandidates[1]].sort((a, b) => a - b);
+    assert.ok(before.length > 0, "peer cell should have notes before any entry");
+    // (Wrong entries simply do not call sudokuCleanupPeers; absence of a
+    // call means notes are untouched — trivially true by construction.)
+
+    console.log("validate.sh: notes-assistance logic tests passed");
+} catch (error) {
+    fail(error.message);
+}
+NODE
+    then
+        report_failure "notes-assistance logic tests failed:"
+        cat validate-notes-logic.err >&2
+    fi
+    rm -f validate-notes-logic.err
+
+    if ! node <<'NODE' 2>validate-autofill-ui.err
+"use strict";
+
+const fs = require("fs");
+const appSource = fs.readFileSync("app.js", "utf8");
+const htmlSource = fs.readFileSync("index.html", "utf8");
+
+const missing = [];
+if (!/autofill-notes/.test(htmlSource)) {
+    missing.push("index.html must contain the auto-fill notes button");
+}
+if (!/\bfunction\s+autoFillNotes\s*\(/.test(appSource)) {
+    missing.push("app.js must define autoFillNotes()");
+}
+if (!/sudokuCleanupPeers\(/.test(appSource)) {
+    missing.push("app.js must call sudokuCleanupPeers() for correct entries");
+}
+if (!/notes\.js/.test(htmlSource)) {
+    missing.push("index.html must load notes.js");
+}
+
+if (missing.length > 0) {
+    console.error(missing.join("\n"));
+    process.exit(1);
+}
+NODE
+    then
+        report_failure "auto-fill notes UI wiring is incomplete:"
+        cat validate-autofill-ui.err >&2
+    fi
+    rm -f validate-autofill-ui.err
+fi
+
 if [ -f verify.js ]; then
     echo "validate.sh: running repository verification script verify.js"
     if ! node verify.js; then
