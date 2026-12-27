@@ -472,3 +472,54 @@ Environment facts that constrain the method (stable across all passes):
   Recorded as a bounded deferral, not silently dropped. The native
   mid-game confirm copy kept as-is (it already names action and
   consequence per clarify's destructive-action rule).
+
+---
+
+## Pass 10 — harden (edge states, focus, keyboard)
+
+- **What changed:**
+  - **End-state lock unified** (`render()`): `boardLocked = gameLost ||
+    solved` is computed *before* the cell loop, so cells, pad, keyboard
+    and pointer all agree a finished board is dead (F16 closed). The
+    solved board no longer dims (`sudoku-board--locked` stays loss-only).
+  - **Focus never drops** (F2): on entering game over, focus moves to
+    `#restart-button`; on solve, to `#new-game-button`. Trackers
+    `wasGameLost`/`wasSolved` guard the move so it fires only on the
+    transition. `resetGameState()` clears both.
+  - **Restart lands on the first empty cell** (`focusFirstEmptyCell()`):
+    after Restart (and after picking a difficulty) the first editable
+    empty square is selected and focused — one keystroke to play.
+    Cancel/Escape from the picker still returns focus to New game.
+  - **Picker dismisses on outside click** without stealing focus
+    (`dismissDifficultyPicker()`), guarded so clicks inside the picker
+    or on New game don't close it. This closes the flow's last trap:
+    an open picker could previously only be exited via Cancel/Esc.
+  - **Help closes on Escape** and returns focus to its summary.
+  - **Timer starts on pencil marks too** (F23): `startTimer()` now runs
+    before the notes branch in `enterDigit`, so pencilling time counts
+    toward solve time.
+  - **Forced colors**: `@media (forced-colors: active)` gives the
+    selected cell a `SelectedItem` outline so selection survives when
+    backgrounds are overridden.
+  - `boardLocked` used as the guard in `enterDigit` / `clearEntry` /
+    `toggleCandidate` (previously `gameLost`).
+- **Evidence:** `state-harden.js` at 390×844 — `timerStartedOnNotes:
+  true`; `activeAtGameOver: "restart-button"`; message "Game over — 3
+  mistakes." at y=477 and Restart at y=735.8 (44px tall) both inside the
+  first viewport, scrollH stays 844; `afterRestartActive` is a selected
+  empty cell and board unlocks; picker: stays open on New game click,
+  closes on outside click, Cancel returns focus to new-game-button;
+  solve: `activeAtSolve: "new-game-button"`, board keeps only the
+  `sudoku-board--complete` class, a locked cell ignores further input;
+  help Escape closes and focuses summary. `grep transition|animation`
+  finds only the pre-existing `transition: none` on the help chevron —
+  nothing to reduce, so no reduced-motion block needed. `node --check`
+  and `./validate.sh` green.
+- **Intentionally rejected:** aria-disabled-based lock pattern (kept
+  native `disabled` on cells plus explicit focus handoff — simpler, and
+  the focus-drop the critique flagged is what mattered); adding a
+  busy/"Generating…" state for F13 (closed by measurement: worst expert
+  generation 84 ms, average 16.5 ms — no perceptible freeze to
+  announce); blocking the notes toggle while locked (it is a harmless
+  view control; notes changes on a locked board cannot mutate cells
+  because the digit path is guarded).

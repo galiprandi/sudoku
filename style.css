@@ -643,3 +643,11 @@ noscript {
         min-height: 44px;
     }
 }
+
+/* Forced colors: the selected cell ring survives as a system outline. */
+@media (forced-colors: active) {
+    .cell--selected {
+        outline: 2px solid SelectedItem;
+        outline-offset: -2px;
+    }
+}
