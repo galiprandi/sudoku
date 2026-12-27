@@ -432,3 +432,43 @@ Environment facts that constrain the method (stable across all passes):
   state change itself is the feedback — an instrument, not a toy); no
   landscape-specific board cap (would produce a tiny board for zero
   benefit).
+
+---
+
+## Pass 9 — clarify (compressed copy, preserved mechanics)
+
+- **What changed:**
+  - Help copy: 245 → **189 characters**, now also documenting the new
+    arrow-key navigation and the previously undocumented 0-erases key
+    (F27): "Tap a square, then tap or type 1–9. Arrow keys move between
+    squares; 0, Backspace, or Delete erases. Three mistakes end the game.
+    Notes mode pencils in candidates — repeat one to remove it."
+  - Mistake counter: "Mistakes: 0/3" → "Mistakes 0/3", with the
+    one-left stakes signal at 2/3 — "Mistakes 2/3 — one left" plus the
+    semantic-red `mistake-counter--critical` state (F3), announced via
+    the existing polite live region.
+  - Notes toggle: "Notes: off/on" → "Notes off/on".
+  - Restart: "Restart game" → **"Restart this puzzle"** (F17 — it replays
+    the identical puzzle, unlike New game).
+  - End states: "Game over! You made 3 mistakes." → "Game over — 3
+    mistakes."; "Solved! Well done." → **"Puzzle solved."** (quiet
+    instrument voice; the peak moment's reassurance now comes from its
+    in-view placement under the board — F2's fix — rather than
+    exclamation copy).
+  - Difficulty picker title: "New game difficulty" → "Difficulty" (the
+    dialog opens from New game; context is established).
+  - Cell aria-labels extended with correctness (F10): a wrong entry
+    reads "Row 1, column 2, entry, digit 1, **incorrect**"; correct
+    entries stay unlabeled-positive (no screen-reader noise for the 60+
+    healthy cells).
+- **Evidence:** state-script run at 390×844 — label, counter progression
+  (1/3 plain → 2/3 "— one left" + critical class), notes text, help
+  length all verified; solve state shows "Puzzle solved." in view at
+  y=477; `node --check` and `./validate.sh` green.
+- **Intentionally rejected:** no per-entry live announcement naming the
+  wrong cell (F10's fuller variant) — the counter's polite announcement
+  already states the fact and the message line is reserved for end
+  states; the cell's own label carries the detail on navigation.
+  Recorded as a bounded deferral, not silently dropped. The native
+  mid-game confirm copy kept as-is (it already names action and
+  consequence per clarify's destructive-action rule).

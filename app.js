@@ -202,11 +202,13 @@ function updateCell(index) {
         }
     }
 
+    const incorrect = !given && value !== 0 && value !== solutionValue(index);
+
     button.classList.toggle("cell--given", given);
     button.classList.toggle("cell--correct", !given && value !== 0 && value === solutionValue(index));
     button.classList.toggle("cell--has-notes", showCandidates);
 
-    button.classList.toggle("cell--error", !given && value !== 0 && value !== solutionValue(index));
+    button.classList.toggle("cell--error", incorrect);
     button.classList.toggle("cell--selected", index === selectedIndex);
     button.classList.toggle("cell--peer", selectedIndex !== null && index !== selectedIndex && sharesUnitWith(index, selectedIndex));
     button.classList.toggle("cell--same-value", index !== selectedIndex && selectedValue !== 0 && value === selectedValue);
@@ -218,9 +220,12 @@ function updateCell(index) {
     button.setAttribute("aria-selected", index === selectedIndex ? "true" : "false");
 
     const candidateDescription = showCandidates ? `, candidates ${candidateValues(index).join(", ")}` : "";
+    // Screen-reader labels carry the correctness state: a wrong entry is
+    // announced as such, not only tinted (F10).
+    const incorrectDescription = incorrect ? ", incorrect" : "";
     button.setAttribute(
         "aria-label",
-        `Row ${row}, column ${column}, ${given ? "given" : "entry"}${value === 0 ? ", empty" : `, digit ${value}`}${candidateDescription}`
+        `Row ${row}, column ${column}, ${given ? "given" : "entry"}${value === 0 ? ", empty" : `, digit ${value}`}${incorrectDescription}${candidateDescription}`
     );
 }
 
@@ -268,14 +273,21 @@ function render() {
         stopTimer();
     }
 
-    mistakeCounterElement.textContent = `Mistakes: ${mistakeCount}/${MISTAKE_LIMIT}`;
-    notesToggleButton.textContent = notesMode ? "Notes: on" : "Notes: off";
+    // One quiet stakes signal at the last allowable mistake (F3): the
+    // counter turns semantic-red and says what is left. The polite live
+    // region announces it.
+    const mistakesCritical = mistakeCount === MISTAKE_LIMIT - 1;
+    mistakeCounterElement.textContent = mistakesCritical
+        ? `Mistakes ${mistakeCount}/${MISTAKE_LIMIT} — one left`
+        : `Mistakes ${mistakeCount}/${MISTAKE_LIMIT}`;
+    mistakeCounterElement.classList.toggle("mistake-counter--critical", mistakesCritical);
+    notesToggleButton.textContent = notesMode ? "Notes on" : "Notes off";
     notesToggleButton.setAttribute("aria-pressed", String(notesMode));
     notesToggleButton.classList.toggle("notes-toggle--active", notesMode);
     messageElement.textContent = gameLost
-        ? `Game over! You made ${MISTAKE_LIMIT} mistakes.`
+        ? `Game over — ${MISTAKE_LIMIT} mistakes.`
         : solved
-            ? "Solved! Well done."
+            ? "Puzzle solved."
             : "";
     restartButton.hidden = !gameLost;
     messageElement.classList.toggle("status-message--game-over", gameLost);
