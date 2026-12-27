@@ -1,0 +1,420 @@
+{
+  "schemaVersion": 2,
+  "generatedAt": "2026-12-27T00:26:18Z",
+  "title": "Design System: Sudoku (quiet instrument)",
+  "extensions": {
+    "colorMeta": {
+      "page": {
+        "role": "neutral",
+        "displayName": "Page",
+        "canonical": "#eef0f3",
+        "tonalRamp": [
+          "#35373a",
+          "#4f5155",
+          "#6a6c6f",
+          "#84868a",
+          "#9fa1a4",
+          "#b9bbbe",
+          "#d4d6d9",
+          "#eef0f3"
+        ]
+      },
+      "surface": {
+        "role": "neutral",
+        "displayName": "Surface",
+        "canonical": "#ffffff",
+        "tonalRamp": [
+          "#38393d",
+          "#545658",
+          "#717274",
+          "#8d8e90",
+          "#aaaaac",
+          "#c6c7c7",
+          "#e3e3e3",
+          "#ffffff"
+        ]
+      },
+      "ink": {
+        "role": "neutral",
+        "displayName": "Ink",
+        "canonical": "#1f2937",
+        "tonalRamp": [
+          "#10141b",
+          "#141922",
+          "#171f29",
+          "#1b2430",
+          "#1f2937",
+          "#5e656f",
+          "#9ca1a7",
+          "#dbdddf"
+        ]
+      },
+      "ink-muted": {
+        "role": "neutral",
+        "displayName": "Ink Muted",
+        "canonical": "#5a6472",
+        "tonalRamp": [
+          "#20252b",
+          "#2f343d",
+          "#3d444f",
+          "#4c5460",
+          "#5a6472",
+          "#888f99",
+          "#b6bbc1",
+          "#e5e6e8"
+        ]
+      },
+      "accent": {
+        "role": "primary",
+        "displayName": "Quiet Blue",
+        "canonical": "#38648f",
+        "tonalRamp": [
+          "#172534",
+          "#1f344a",
+          "#274461",
+          "#305478",
+          "#38648f",
+          "#708fae",
+          "#a7bbce",
+          "#dfe6ed"
+        ]
+      },
+      "accent-deep": {
+        "role": "primary",
+        "displayName": "Accent Deep",
+        "canonical": "#2f5a85",
+        "tonalRamp": [
+          "#142231",
+          "#1b3046",
+          "#223e5b",
+          "#284c70",
+          "#2f5a85",
+          "#6988a7",
+          "#a3b6c9",
+          "#dee5eb"
+        ]
+      },
+      "accent-tint": {
+        "role": "primary",
+        "displayName": "Accent Tint",
+        "canonical": "#d9e3f0",
+        "tonalRamp": [
+          "#31343a",
+          "#494d54",
+          "#61666e",
+          "#797f88",
+          "#9198a2",
+          "#a9b1bc",
+          "#c1cad6",
+          "#d9e3f0"
+        ]
+      },
+      "hover-tint": {
+        "role": "neutral",
+        "displayName": "Hover Tint",
+        "canonical": "#e8eef6",
+        "tonalRamp": [
+          "#34363b",
+          "#4d5156",
+          "#676b70",
+          "#81858b",
+          "#9b9fa6",
+          "#b4bac1",
+          "#ced4db",
+          "#e8eef6"
+        ]
+      },
+      "peer-tint": {
+        "role": "neutral",
+        "displayName": "Peer Tint",
+        "canonical": "#eef2f7",
+        "tonalRamp": [
+          "#35373b",
+          "#4f5256",
+          "#6a6c71",
+          "#84878c",
+          "#9fa2a7",
+          "#b9bdc1",
+          "#d4d7dc",
+          "#eef2f7"
+        ]
+      },
+      "same-tint": {
+        "role": "primary",
+        "displayName": "Same-Value Tint",
+        "canonical": "#ccd9e8",
+        "tonalRamp": [
+          "#40454c",
+          "#636a73",
+          "#868f9a",
+          "#a9b4c1",
+          "#ccd9e8",
+          "#dae4ee",
+          "#e9eef5",
+          "#f7f9fb"
+        ]
+      },
+      "error": {
+        "role": "semantic",
+        "displayName": "Error",
+        "canonical": "#b3261e",
+        "tonalRamp": [
+          "#391314",
+          "#581816",
+          "#761d19",
+          "#95211b",
+          "#b3261e",
+          "#c8635d",
+          "#dea09c",
+          "#f3dcdb"
+        ]
+      },
+      "error-tint": {
+        "role": "semantic",
+        "displayName": "Error Tint",
+        "canonical": "#f8ebea",
+        "tonalRamp": [
+          "#363639",
+          "#525052",
+          "#6e6a6b",
+          "#898385",
+          "#a59d9e",
+          "#c1b7b7",
+          "#dcd1d1",
+          "#f8ebea"
+        ]
+      },
+      "conflict-tint": {
+        "role": "semantic",
+        "displayName": "Conflict Tint",
+        "canonical": "#f6e3df",
+        "tonalRamp": [
+          "#363437",
+          "#524d4f",
+          "#6d6667",
+          "#887f7f",
+          "#a49897",
+          "#bfb1af",
+          "#dbcac7",
+          "#f6e3df"
+        ]
+      },
+      "success": {
+        "role": "semantic",
+        "displayName": "Success",
+        "canonical": "#226b47",
+        "tonalRamp": [
+          "#11271f",
+          "#153829",
+          "#194933",
+          "#1e5a3d",
+          "#226b47",
+          "#60947b",
+          "#9ebeae",
+          "#dce7e2"
+        ]
+      },
+      "line": {
+        "role": "neutral",
+        "displayName": "Line",
+        "canonical": "#d3d8de",
+        "tonalRamp": [
+          "#42454a",
+          "#666a6f",
+          "#8b8f94",
+          "#afb3b9",
+          "#d3d8de",
+          "#dfe3e7",
+          "#eceef0",
+          "#f8f9fa"
+        ]
+      },
+      "line-strong": {
+        "role": "neutral",
+        "displayName": "Line Strong",
+        "canonical": "#4a5462",
+        "tonalRamp": [
+          "#1c2027",
+          "#272d36",
+          "#333a44",
+          "#3e4753",
+          "#4a5462",
+          "#7d848e",
+          "#afb4ba",
+          "#e2e4e6"
+        ]
+      },
+      "focus": {
+        "role": "primary",
+        "displayName": "Focus",
+        "canonical": "#1f5c96",
+        "tonalRamp": [
+          "#102236",
+          "#14314e",
+          "#173f66",
+          "#1b4e7e",
+          "#1f5c96",
+          "#5e8ab3",
+          "#9cb7d1",
+          "#dbe5ee"
+        ]
+      }
+    },
+    "typographyMeta": {
+      "wordmark": {
+        "displayName": "Wordmark",
+        "purpose": "The quiet 'Sudoku' title, 1.25rem/600 — one line, never a splash."
+      },
+      "body": {
+        "displayName": "Body",
+        "purpose": "Help copy, dialog text, and general labels at 400."
+      },
+      "cell-entry": {
+        "displayName": "Cell Entry",
+        "purpose": "User-entered digits; ink, weight 600."
+      },
+      "cell-given": {
+        "displayName": "Cell Given",
+        "purpose": "Generated given digits; ink, weight 700 — weight alone separates given from entry."
+      },
+      "note": {
+        "displayName": "Note",
+        "purpose": "Pencil-mark candidates in the full-cell 3x3 grid at 0.7rem (11.2px)."
+      },
+      "status": {
+        "displayName": "Status",
+        "purpose": "Mistake counter, control labels, and messages; 0.9rem/600."
+      },
+      "timer": {
+        "displayName": "Timer",
+        "purpose": "Elapsed solve time; tabular-nums so digits never jitter."
+      }
+    },
+    "shadows": [],
+    "motion": [],
+    "breakpoints": [
+      {
+        "name": "compact-height",
+        "value": "(max-height: 700px)",
+        "purpose": "Tightens body padding, pad/notes to 44px, and grid gaps on short viewports (landscape phones)."
+      }
+    ]
+  },
+  "components": [
+    {
+      "name": "Primary Button",
+      "kind": "button",
+      "refersTo": "button-primary",
+      "description": "Quiet blue action button (New game, Restart); white text, 44px min-height, radius 6.",
+      "html": "<button class=\"ds-btn-primary\">New game</button>",
+      "css": ".ds-btn-primary { min-height: 44px; padding: 0 var(--space-4); border: 0; border-radius: 6px; color: #ffffff; background: #38648f; font: inherit; font-weight: 600; cursor: pointer; } @media (hover: hover) { .ds-btn-primary:hover { background: #2f5a85; } } .ds-btn-primary:focus-visible { outline: 2px solid #1f5c96; outline-offset: 2px; }"
+    },
+    {
+      "name": "Pad Button",
+      "kind": "button",
+      "refersTo": "pad-button",
+      "description": "Keypad-ordered digit button with a muted remaining-count caption; erase variant spans two columns; complete digits dim.",
+      "html": "<button class=\"ds-pad-btn\"><span class=\"ds-pad-btn__digit\">5</span><span class=\"ds-pad-btn__count\" aria-hidden=\"true\">4</span></button>",
+      "css": ".ds-pad-btn { min-height: 48px; padding: var(--space-1) 0; border: 0; border-radius: 6px; background: #ffffff; color: #1f2937; font: inherit; font-weight: 600; cursor: pointer; } @media (hover: hover) { .ds-pad-btn:hover { background: #e8eef6; } } .ds-pad-btn:focus-visible { outline: 2px solid #1f5c96; outline-offset: -2px; } .ds-pad-btn__count { font-size: 0.7rem; font-weight: 500; color: #5a6472; }"
+    },
+    {
+      "name": "Notes Toggle",
+      "kind": "button",
+      "refersTo": "notes-toggle",
+      "description": "Pencil-mark mode toggle living in the pad's last grid slot; aria-pressed; inverts to accent fill when active.",
+      "html": "<button class=\"ds-notes-toggle\" aria-pressed=\"false\">Notes off</button>",
+      "css": ".ds-notes-toggle { min-height: 48px; padding: var(--space-1) var(--space-2); border: 0; border-radius: 6px; background: #ffffff; color: #38648f; font: inherit; font-weight: 600; cursor: pointer; } @media (hover: hover) { .ds-notes-toggle:hover { background: #e8eef6; } } .ds-notes-toggle:focus-visible { outline: 2px solid #1f5c96; outline-offset: -2px; } .ds-notes-toggle[aria-pressed=\"true\"] { color: #ffffff; background: #38648f; }"
+    },
+    {
+      "name": "Board Cell",
+      "kind": "cell",
+      "refersTo": "cell",
+      "description": "1:1 gridcell button; layered quiet states: selected tint+ring, peers, same-value, conflict, error (owns its background), full-cell 11.2px notes.",
+      "html": "<button class=\"ds-cell\" role=\"gridcell\" aria-selected=\"false\" aria-label=\"Row 4, column 2, entry, empty\"></button>",
+      "css": ".ds-cell { position: relative; border: 0; background: #ffffff; color: #1f2937; font-size: 1.75rem; font-weight: 600; cursor: pointer; } @media (hover: hover) { .ds-cell:not(:disabled):hover { background: #e8eef6; } } .ds-cell:focus-visible { outline: 2px solid #1f5c96; outline-offset: -2px; } .ds-cell--selected { background: #d9e3f0; box-shadow: inset 0 0 0 2px #38648f; } .ds-cell--peer { background: #eef2f7; } .ds-cell--same-value { background: #ccd9e8; } .ds-cell--conflict { background: #f6e3df; } .ds-cell--error, .ds-cell--error.ds-cell--selected { background: #f8ebea; color: #b3261e; } .ds-cell--given { font-weight: 700; } @media (forced-colors: active) { .ds-cell--selected { outline: 2px solid SelectedItem; outline-offset: -2px; } }"
+    },
+    {
+      "name": "Difficulty Option",
+      "kind": "button",
+      "refersTo": "button-outlined",
+      "description": "44px option inside the picker; aria-current marks the active difficulty.",
+      "html": "<button class=\"ds-diff-option\" aria-current=\"true\">Easy</button>",
+      "css": ".ds-diff-option { min-height: 44px; border: 0; border-radius: 6px; background: #ffffff; color: #1f2937; font: inherit; font-weight: 600; cursor: pointer; } @media (hover: hover) { .ds-diff-option:hover { background: #e8eef6; } } .ds-diff-option:focus-visible { outline: 2px solid #1f5c96; outline-offset: -2px; } .ds-diff-option[aria-current=\"true\"] { background: #d9e3f0; color: #2f5a85; }"
+    },
+    {
+      "name": "Difficulty Picker",
+      "kind": "overlay",
+      "refersTo": "dialog",
+      "description": "Anchored overlay inside the controls row (position: relative); role=dialog, aria-labelledby; opening it moves nothing.",
+      "html": "<div class=\"ds-picker\" role=\"dialog\" aria-labelledby=\"difficulty-picker-title\" hidden><p id=\"difficulty-picker-title\">Difficulty</p></div>",
+      "css": ".ds-picker { position: absolute; top: calc(100% + 8px); left: 0; z-index: 5; width: min(100%, 20rem); padding: var(--space-3); border-radius: 8px; background: #ffffff; border: 1px solid #d3d8de; }"
+    },
+    {
+      "name": "Status Band",
+      "kind": "status",
+      "refersTo": "status-line",
+      "description": "Wordmark left, mistakes + tabular-nums timer right, in the app header; one quiet stakes signal at 2/3 mistakes.",
+      "html": "<header class=\"ds-status-band\"><h1>Sudoku</h1><p>Mistakes 0/3</p><p>00:00</p></header>",
+      "css": ".ds-status-band { display: flex; justify-content: space-between; align-items: baseline; } .ds-status-band h1 { font-size: 1.25rem; font-weight: 600; margin: 0; } .ds-status-band p { font-size: 0.9rem; font-weight: 600; color: #5a6472; margin: 0; } .ds-status-band .critical { color: #b3261e; }"
+    },
+    {
+      "name": "Board",
+      "kind": "container",
+      "refersTo": "board",
+      "description": "The page's dominant object: 9x9 grid, aspect-ratio 1, 2px line-strong frame, 2px block separators, 1px cell lines; starts at y=103 at 390px.",
+      "html": "<div class=\"ds-board\" role=\"grid\" aria-label=\"Sudoku board\"></div>",
+      "css": ".ds-board { display: flex; flex-direction: column; width: 100%; aspect-ratio: 1; border: 2px solid #4a5462; border-radius: 6px; } .ds-board .ds-row { display: grid; grid-template-columns: repeat(9, 1fr); flex: 1; } .ds-cell--line-right { border-right: 1px solid #d3d8de; } .ds-cell--block-right { border-right: 2px solid #4a5462; } .ds-cell--line-bottom { border-bottom: 1px solid #d3d8de; } .ds-cell--block-bottom { border-bottom: 2px solid #4a5462; }"
+    }
+  ],
+  "narrative": {
+    "northStar": "The Quiet Instrument",
+    "overview": "A quiet, low-fatigue instrument for a recurrent player: the board is the first interactive surface and the dominant object at every viewport, chrome is compressed to one-line elements that recede, one restrained blue accent carries only actions and selection, and geometry is stable by contract — no overlay ever moves the board or the pad, and no motion exists anywhere. Instructions live behind a 189-character disclosure so a daily player is never re-tutored.",
+    "keyCharacteristics": [
+      "Board-first composition: at 390x844 the board starts at y=103 with only a one-line status band and one controls row above it; scrollHeight equals the viewport (no scroll).",
+      "One quiet accent (#38648f) for actions and selection; muted neutral surfaces; red/green strictly semantic.",
+      "Fixed rem type scale on a single system font stack; no web fonts; weight alone separates givens from entries.",
+      "Flat by contract: zero shadows, zero transitions, zero ornament.",
+      "Keypad-order 3x3 number pad with erase and the notes toggle in the same input cluster, all >=48px touch targets.",
+      "Overlays (difficulty picker, help) are anchored popovers that never reflow the page."
+    ],
+    "rules": [
+      {
+        "name": "The One Accent Rule",
+        "body": "Blue is the only accent color and appears only on actions, selection, and current-state marks; red and green exist strictly as error/success semantics, never as decoration.",
+        "section": "colors"
+      },
+      {
+        "name": "The Stable Geometry Rule",
+        "body": "No state change may move the board or the number pad; disclosures render as anchored overlays and messages reserve their height.",
+        "section": "layout"
+      },
+      {
+        "name": "The Quiet Chrome Rule",
+        "body": "Nothing above the board exceeds one line; instructional weight lives behind secondary disclosure.",
+        "section": "layout"
+      }
+    ],
+    "dos": [
+      "Do keep the board the first interactive surface and the dominant object at every viewport.",
+      "Do keep all chrome compact and quiet: no element above the board may exceed one line.",
+      "Do keep geometry stable: overlays never reflow; every state change happens in reserved space.",
+      "Do keep one accent for actions and selection only; red/green are semantics.",
+      "Do keep touch targets >=44px (pad/notes >=48px) and focus-visible outlines everywhere.",
+      "Do gate all hover styles behind (hover: hover); never gate focus.",
+      "Do use the fixed rem scale — no fluid clamps on text.",
+      "Do preserve tabular numerals on the timer and weight-only given/entry distinction."
+    ],
+    "donts": [
+      "Don't add transitions, animations, shadows, glows, or any motion.",
+      "Don't add external fonts, images, or network-loaded assets.",
+      "Don't put instructional text above the board.",
+      "Don't introduce dark mode, persistence, undo/redo, auto-notes, hints, or statistics.",
+      "Don't let any state change move the board or the number pad."
+    ]
+  },
+  "designMdFingerprint": {
+    "algorithm": "sha256",
+    "normalization": "lf-v1",
+    "digest": "dcd0059b865e8a406a0a4cc5d7a8119205c75e0c722d485c278d52ebdeaa67a0"
+  }
+}
