@@ -1,0 +1,163 @@
+{
+  "viewport": {
+    "w": 390,
+    "h": 844,
+    "scrollH": 844
+  },
+  "dpr": 2,
+  "elements": [
+    {
+      "selector": ".app-header",
+      "text": "Sudoku\n            \n                Mistakes 0/3\n           ",
+      "visible": true,
+      "rect": {
+        "x": 12,
+        "y": 12,
+        "w": 366,
+        "h": 23
+      },
+      "inFirstViewport": true,
+      "style": {
+        "fontFamily": "system-ui, -apple-system, \"Segoe UI\", Roboto, \"Helvetica Neue\", Arial, sans-serif",
+        "fontSize": "16px",
+        "fontWeight": "400",
+        "color": "rgb(31, 41, 55)",
+        "background": "rgba(0, 0, 0, 0)",
+        "letterSpacing": "normal",
+        "lineHeight": "normal",
+        "textTransform": "none",
+        "borderWidth": "0px",
+        "borderColor": "rgb(31, 41, 55)",
+        "borderRadius": "0px",
+        "padding": "0px",
+        "display": "flex",
+        "outlineWidth": "3px",
+        "outlineStyle": "none"
+      }
+    },
+    {
+      "selector": "#board",
+      "text": "3175251834261398256492573493821263376159",
+      "visible": true,
+      "rect": {
+        "x": 12,
+        "y": 103,
+        "w": 366,
+        "h": 366
+      },
+      "inFirstViewport": true,
+      "style": {
+        "fontFamily": "system-ui, -apple-system, \"Segoe UI\", Roboto, \"Helvetica Neue\", Arial, sans-serif",
+        "fontSize": "16px",
+        "fontWeight": "400",
+        "color": "rgb(31, 41, 55)",
+        "background": "rgb(255, 255, 255)",
+        "letterSpacing": "normal",
+        "lineHeight": "normal",
+        "textTransform": "none",
+        "borderWidth": "2px",
+        "borderColor": "rgb(74, 84, 98)",
+        "borderRadius": "6px",
+        "padding": "0px",
+        "display": "flex",
+        "outlineWidth": "3px",
+        "outlineStyle": "none"
+      }
+    },
+    {
+      "selector": "#message",
+      "text": "",
+      "visible": true,
+      "rect": {
+        "x": 12,
+        "y": 477,
+        "w": 366,
+        "h": 22.8
+      },
+      "inFirstViewport": true,
+      "style": {
+        "fontFamily": "system-ui, -apple-system, \"Segoe UI\", Roboto, \"Helvetica Neue\", Arial, sans-serif",
+        "fontSize": "15.2px",
+        "fontWeight": "600",
+        "color": "rgb(34, 107, 71)",
+        "background": "rgba(0, 0, 0, 0)",
+        "letterSpacing": "normal",
+        "lineHeight": "normal",
+        "textTransform": "none",
+        "borderWidth": "0px",
+        "borderColor": "rgb(34, 107, 71)",
+        "borderRadius": "0px",
+        "padding": "0px",
+        "display": "block",
+        "outlineWidth": "3px",
+        "outlineStyle": "none"
+      }
+    },
+    {
+      "selector": "#number-pad",
+      "text": "142332465465768695EraseNotes off",
+      "visible": true,
+      "rect": {
+        "x": 12,
+        "y": 507.8,
+        "w": 366,
+        "h": 216
+      },
+      "inFirstViewport": true,
+      "style": {
+        "fontFamily": "system-ui, -apple-system, \"Segoe UI\", Roboto, \"Helvetica Neue\", Arial, sans-serif",
+        "fontSize": "16px",
+        "fontWeight": "400",
+        "color": "rgb(31, 41, 55)",
+        "background": "rgba(0, 0, 0, 0)",
+        "letterSpacing": "normal",
+        "lineHeight": "normal",
+        "textTransform": "none",
+        "borderWidth": "0px",
+        "borderColor": "rgb(31, 41, 55)",
+        "borderRadius": "0px",
+        "padding": "0px",
+        "display": "grid",
+        "outlineWidth": "3px",
+        "outlineStyle": "none"
+      }
+    },
+    {
+      "selector": ".controls-row",
+      "text": "New game\n            Easy\n            \n                How t",
+      "visible": true,
+      "rect": {
+        "x": 12,
+        "y": 47,
+        "w": 366,
+        "h": 44
+      },
+      "inFirstViewport": true,
+      "style": {
+        "fontFamily": "system-ui, -apple-system, \"Segoe UI\", Roboto, \"Helvetica Neue\", Arial, sans-serif",
+        "fontSize": "16px",
+        "fontWeight": "400",
+        "color": "rgb(31, 41, 55)",
+        "background": "rgba(0, 0, 0, 0)",
+        "letterSpacing": "normal",
+        "lineHeight": "normal",
+        "textTransform": "none",
+        "borderWidth": "0px",
+        "borderColor": "rgb(31, 41, 55)",
+        "borderRadius": "0px",
+        "padding": "0px",
+        "display": "flex",
+        "outlineWidth": "3px",
+        "outlineStyle": "none"
+      }
+    }
+  ],
+  "consoleLogs": [],
+  "focusCheck": {
+    "outlineWidth": "2px",
+    "outlineStyle": "solid",
+    "outlineColor": "rgb(31, 92, 150)",
+    "boxShadow": "rgb(56, 100, 143) 0px 0px 0px 2px inset",
+    "focused": true
+  }
+}
