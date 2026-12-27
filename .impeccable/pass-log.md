@@ -632,9 +632,9 @@ Environment facts that constrain the method (stable across all passes):
   contract checks); `node --check` on all root scripts clean.
 - **Intentionally rejected:** adding an inline detector-ignore comment
   for the `side-tab` false positive (suppressing a rule in shipped CSS
-  hides more than it documents); re-running the `--changed` detector a
-  second time after the copy-alignment edit (directive says once; the
-  edit touched two text nodes only and full rendered scans at both
-  viewports were run for verification); closing the critique snapshot
-  by hand (exit 2 already closed the backlog; nothing was read as
+  hides more than it documents); a second `--changed` run (the single
+  run already covered the copy-alignment edit, which was the last
+  web-UI change — full rendered scans at both viewports provided the
+  post-refresh verification instead); closing the critique snapshot by
+  hand (exit 2 already closed the backlog; nothing was read as
   current).
