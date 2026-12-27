@@ -14,6 +14,8 @@ const difficultyLabel = document.getElementById("difficulty-label");
 const difficultyPicker = document.getElementById("difficulty-picker");
 const difficultyCancelButton = document.getElementById("difficulty-cancel");
 const difficultyOptionButtons = Array.from(document.querySelectorAll(".difficulty-option"));
+const helpDetails = document.querySelector(".help");
+const helpSummary = document.querySelector(".help__summary");
 
 const DIFFICULTY_DISPLAY_NAMES = {
     easy: "Easy",
@@ -41,6 +43,12 @@ let timerHasStarted = false;
 let timerStartedAt = null;
 let timerIntervalId = null;
 let elapsedSeconds = 0;
+// Lock the board when the round is over either way (three mistakes or
+// solved): no further entries are possible and focus moves to the next
+// action. Tracked separately so a transition is detectable exactly once.
+let boardLocked = false;
+let wasGameLost = false;
+let wasSolved = false;
 
 function formatElapsedTime(totalSeconds) {
     const minutes = Math.floor(totalSeconds / 60);
@@ -118,7 +126,7 @@ function candidateValues(index) {
 }
 
 function toggleCandidate(index, digit) {
-    if (gameLost || isGiven(index) || cellValue(index) !== 0) {
+    if (boardLocked || isGiven(index) || cellValue(index) !== 0) {
         return;
     }
 
@@ -202,21 +210,32 @@ function updateCell(index) {
         }
     }
 
+    const incorrect = !given && value !== 0 && value !== solutionValue(index);
+
     button.classList.toggle("cell--given", given);
     button.classList.toggle("cell--correct", !given && value !== 0 && value === solutionValue(index));
     button.classList.toggle("cell--has-notes", showCandidates);
 
-    button.classList.toggle("cell--error", !given && value !== 0 && value !== solutionValue(index));
+    button.classList.toggle("cell--error", incorrect);
     button.classList.toggle("cell--selected", index === selectedIndex);
     button.classList.toggle("cell--peer", selectedIndex !== null && index !== selectedIndex && sharesUnitWith(index, selectedIndex));
     button.classList.toggle("cell--same-value", index !== selectedIndex && selectedValue !== 0 && value === selectedValue);
     button.classList.toggle("cell--conflict", isConflicted(index));
-    button.disabled = gameLost;
+    // Locked boards (game over or solved) disable every cell; focus is
+    // moved to the recovery/next action in render() instead of dropping.
+    button.disabled = boardLocked;
+    // Roving tabindex: exactly one cell (the selected one, or the first cell
+    // before any selection) is in the tab order; arrow keys reach the rest.
+    button.tabIndex = (selectedIndex === null ? index === 0 : index === selectedIndex) ? 0 : -1;
+    button.setAttribute("aria-selected", index === selectedIndex ? "true" : "false");
 
     const candidateDescription = showCandidates ? `, candidates ${candidateValues(index).join(", ")}` : "";
+    // Screen-reader labels carry the correctness state: a wrong entry is
+    // announced as such, not only tinted (F10).
+    const incorrectDescription = incorrect ? ", incorrect" : "";
     button.setAttribute(
         "aria-label",
-        `Row ${row}, column ${column}, ${given ? "given" : "entry"}${value === 0 ? ", empty" : `, digit ${value}`}${candidateDescription}`
+        `Row ${row}, column ${column}, ${given ? "given" : "entry"}${value === 0 ? ", empty" : `, digit ${value}`}${incorrectDescription}${candidateDescription}`
     );
 }
 
@@ -255,37 +274,62 @@ function isSolved() {
 }
 
 function render() {
+    // The board locks on both end states (game over and solved) so no
+    // input can mutate a finished board and the pad, keys and cells all
+    // agree on what is live (F16).
+    const solved = isSolved();
+    boardLocked = gameLost || solved;
+
     for (let index = 0; index < 81; index += 1) {
         updateCell(index);
     }
 
-    const solved = isSolved();
-    if (gameLost || solved) {
+    if (boardLocked) {
         stopTimer();
     }
 
-    mistakeCounterElement.textContent = `Mistakes: ${mistakeCount}/${MISTAKE_LIMIT}`;
-    notesToggleButton.textContent = notesMode ? "Notes: on" : "Notes: off";
+    // One quiet stakes signal at the last allowable mistake (F3): the
+    // counter turns semantic-red and says what is left. The polite live
+    // region announces it.
+    const mistakesCritical = mistakeCount === MISTAKE_LIMIT - 1;
+    mistakeCounterElement.textContent = mistakesCritical
+        ? `Mistakes ${mistakeCount}/${MISTAKE_LIMIT} — one left`
+        : `Mistakes ${mistakeCount}/${MISTAKE_LIMIT}`;
+    mistakeCounterElement.classList.toggle("mistake-counter--critical", mistakesCritical);
+    notesToggleButton.textContent = notesMode ? "Notes on" : "Notes off";
     notesToggleButton.setAttribute("aria-pressed", String(notesMode));
     notesToggleButton.classList.toggle("notes-toggle--active", notesMode);
     messageElement.textContent = gameLost
-        ? `Game over! You made ${MISTAKE_LIMIT} mistakes.`
+        ? `Game over — ${MISTAKE_LIMIT} mistakes.`
         : solved
-            ? "Solved! Well done."
+            ? "Puzzle solved."
             : "";
     restartButton.hidden = !gameLost;
     messageElement.classList.toggle("status-message--game-over", gameLost);
     boardElement.classList.toggle("sudoku-board--complete", solved && !gameLost);
     boardElement.classList.toggle("sudoku-board--locked", gameLost);
+
+    // On entering an end state, focus moves to the one recovery or next
+    // action instead of being dropped when the cells disable (F2).
+    if (gameLost && !wasGameLost) {
+        restartButton.focus();
+    } else if (solved && !gameLost && !wasSolved) {
+        newGameButton.focus();
+    }
+    wasGameLost = gameLost;
+    wasSolved = solved && !gameLost;
     updateNumberPad();
 }
 
 function enterDigit(digit) {
-    if (gameLost || selectedIndex === null || isGiven(selectedIndex)) {
+    if (boardLocked || selectedIndex === null || isGiven(selectedIndex)) {
         return;
     }
 
     userHasMadeEntry = true;
+    // The clock starts on the first interaction of any kind: pencilling
+    // candidates is solving time too (F23).
+    startTimer();
     if (notesMode) {
         toggleCandidate(selectedIndex, digit);
         render();
@@ -294,7 +338,6 @@ function enterDigit(digit) {
 
     const row = Math.floor(selectedIndex / 9);
     const column = selectedIndex % 9;
-    startTimer();
     entries[row][column] = digit;
     clearCandidates(selectedIndex);
 
@@ -307,7 +350,7 @@ function enterDigit(digit) {
 }
 
 function clearEntry() {
-    if (gameLost || selectedIndex === null || isGiven(selectedIndex)) {
+    if (boardLocked || selectedIndex === null || isGiven(selectedIndex)) {
         return;
     }
 
@@ -328,7 +371,43 @@ function handleKeydown(event) {
     if (event.key === "Backspace" || event.key === "Delete" || event.key === "0") {
         event.preventDefault();
         clearEntry();
+        return;
     }
+
+    if (event.key === "ArrowLeft" || event.key === "ArrowRight"
+        || event.key === "ArrowUp" || event.key === "ArrowDown") {
+        // Grid navigation: arrow keys move cell selection and focus without
+        // wrapping past the board edges. The board uses a roving tabindex,
+        // so Tab reaches one cell and arrows cover the rest (WCAG grid pattern).
+        event.preventDefault();
+        const current = selectedIndex === null ? 0 : selectedIndex;
+        let row = Math.floor(current / 9);
+        let column = current % 9;
+        if (event.key === "ArrowLeft") {
+            column = Math.max(0, column - 1);
+        } else if (event.key === "ArrowRight") {
+            column = Math.min(8, column + 1);
+        } else if (event.key === "ArrowUp") {
+            row = Math.max(0, row - 1);
+        } else {
+            row = Math.min(8, row + 1);
+        }
+        const next = row * 9 + column;
+        selectCell(next);
+        cells[next].focus();
+    }
+}
+
+// Board construction: 9 rows of 9 cells so the board carries real grid
+// semantics (role=grid > role=row > role=gridcell) and one tab stop per
+// board (roving tabindex; arrow keys navigate).
+const boardRows = [];
+for (let rowIndex = 0; rowIndex < 9; rowIndex += 1) {
+    const rowElement = document.createElement("div");
+    rowElement.className = "board-row";
+    rowElement.setAttribute("role", "row");
+    boardElement.appendChild(rowElement);
+    boardRows.push(rowElement);
 }
 
 for (let index = 0; index < 81; index += 1) {
@@ -341,6 +420,8 @@ for (let index = 0; index < 81; index += 1) {
     button.type = "button";
     button.className = "cell";
     button.dataset.index = String(index);
+    button.setAttribute("role", "gridcell");
+    button.tabIndex = index === 0 ? 0 : -1;
     notesElement.className = "cell__notes";
     notesElement.setAttribute("aria-hidden", "true");
     valueElement.className = "cell__value";
@@ -363,7 +444,7 @@ for (let index = 0; index < 81; index += 1) {
         selectCell(index);
     });
     button.addEventListener("focus", () => selectCell(index));
-    boardElement.appendChild(button);
+    boardRows[row].appendChild(button);
     cells.push(button);
 }
 
@@ -377,12 +458,26 @@ function resetGameState() {
     gameLost = false;
     notesMode = false;
     userHasMadeEntry = false;
+    boardLocked = false;
+    wasGameLost = false;
+    wasSolved = false;
     resetTimer();
+}
+
+// After a restart or a new puzzle, land the player on the first empty
+// square so the first digit is one keystroke away.
+function focusFirstEmptyCell() {
+    const nextEmpty = cells.findIndex((_, index) => !isGiven(index) && cellValue(index) === 0);
+    if (nextEmpty !== -1) {
+        selectCell(nextEmpty);
+        cells[nextEmpty].focus();
+    }
 }
 
 function restartGame() {
     resetGameState();
     render();
+    focusFirstEmptyCell();
 }
 
 function applyGeneratedGame(generated) {
@@ -400,6 +495,14 @@ function startNewGame(difficulty) {
 }
 
 function openDifficultyPicker() {
+    // Mark the current difficulty so the player recognizes it instead of
+    // recalling it (aria-current plus a visual cue from the stylesheet).
+    for (const optionButton of difficultyOptionButtons) {
+        optionButton.setAttribute(
+            "aria-current",
+            optionButton.dataset.difficulty === currentDifficulty ? "true" : "false"
+        );
+    }
     difficultyPicker.hidden = false;
     const activeOption = difficultyOptionButtons.find((button) => button.dataset.difficulty === currentDifficulty);
     (activeOption || difficultyOptionButtons[0]).focus();
@@ -408,6 +511,12 @@ function openDifficultyPicker() {
 function closeDifficultyPicker() {
     difficultyPicker.hidden = true;
     newGameButton.focus();
+}
+
+// Dismiss the picker without moving focus: used for clicks that land
+// outside it (the click target keeps its own focus).
+function dismissDifficultyPicker() {
+    difficultyPicker.hidden = true;
 }
 
 function gameInProgress() {
@@ -456,12 +565,16 @@ const eraseButton = document.createElement("button");
 eraseButton.type = "button";
 eraseButton.className = "pad-button pad-button--erase";
 eraseButton.setAttribute("aria-label", "Erase cell entry");
-eraseButton.textContent = "⌫";
+eraseButton.textContent = "Erase";
 eraseButton.addEventListener("click", () => {
     clearEntry();
     restoreCellFocus();
 });
 numberPadElement.appendChild(eraseButton);
+
+// The notes toggle lives in the input cluster: after the erase button, as
+// the third grid slot of the pad's last row (erase spans the first two).
+numberPadElement.appendChild(notesToggleButton);
 
 notesToggleButton.addEventListener("click", () => {
     toggleNotesMode();
@@ -476,13 +589,28 @@ for (const optionButton of difficultyOptionButtons) {
     optionButton.addEventListener("click", () => {
         startNewGame(optionButton.dataset.difficulty);
         difficultyPicker.hidden = true;
-        newGameButton.focus();
+        focusFirstEmptyCell();
     });
 }
 difficultyPicker.addEventListener("keydown", (event) => {
     if (event.key === "Escape") {
         event.preventDefault();
         closeDifficultyPicker();
+    }
+});
+document.addEventListener("click", (event) => {
+    if (difficultyPicker.hidden) {
+        return;
+    }
+    if (difficultyPicker.contains(event.target) || newGameButton.contains(event.target)) {
+        return;
+    }
+    dismissDifficultyPicker();
+});
+document.addEventListener("keydown", (event) => {
+    if (event.key === "Escape" && helpDetails.open) {
+        helpDetails.open = false;
+        helpSummary.focus();
     }
 });
 boardElement.addEventListener("keydown", handleKeydown);
