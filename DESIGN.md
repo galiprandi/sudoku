@@ -1,202 +1,218 @@
 ---
 name: Sudoku
-description: Incumbent visual system of the classic Sudoku PWA — recorded as the pre-redesign baseline.
+description: Quiet minimalist instrument for recurrent players — board-first, low-fatigue, stable geometry, compact chrome, one restrained accent.
 colors:
-  page-mist: "#eef2f7"
+  page: "#eef0f3"
   surface: "#ffffff"
-  ink: "#1d2939"
-  ink-strong: "#172033"
-  ink-muted: "#526176"
-  ink-soft: "#42546c"
-  ink-disabled: "#98a2b3"
-  accent-blue: "#1a73e8"
-  accent-blue-deep: "#1558b0"
-  accent-blue-ink: "#1769aa"
-  selection-blue: "#d9e8ff"
-  hover-tint: "#f2f7ff"
-  button-tint: "#e8f1fe"
-  peer-blue: "#eef3fa"
-  peer-blue-hover: "#e6eef8"
-  same-value-blue: "#c3d9f8"
-  conflict-red: "#f6cccc"
-  error-red: "#c62828"
-  error-red-tint: "#fff0f0"
-  error-red-tint-strong: "#ffdfe3"
-  success-green: "#16794c"
-  grid-line: "#b9c4d2"
-  grid-strong: "#24324a"
-  pad-complete-border: "#d0d7e2"
+  ink: "#1f2937"
+  ink-muted: "#5a6472"
+  accent: "#38648f"
+  accent-deep: "#2f5a85"
+  accent-tint: "#d9e3f0"
+  hover-tint: "#e8eef6"
+  peer-tint: "#eef2f7"
+  same-tint: "#ccd9e8"
+  error: "#b3261e"
+  error-tint: "#f8ebea"
+  conflict-tint: "#f6e3df"
+  success: "#226b47"
+  line: "#d3d8de"
+  line-strong: "#4a5462"
+  focus: "#1f5c96"
 typography:
-  display:
-    fontFamily: "Arial, Helvetica, sans-serif"
-    fontSize: "clamp(2rem, 7vw, 3rem)"
-    fontWeight: 700
-    letterSpacing: "0.08em"
-    textTransform: uppercase
+  wordmark:
+    fontFamily: "system-ui, -apple-system, \"Segoe UI\", Roboto, \"Helvetica Neue\", Arial, sans-serif"
+    fontSize: "1.25rem"
+    fontWeight: 600
   body:
-    fontFamily: "Arial, Helvetica, sans-serif"
-    fontSize: "clamp(0.9rem, 2.8vw, 1rem)"
+    fontFamily: "system-ui, -apple-system, \"Segoe UI\", Roboto, \"Helvetica Neue\", Arial, sans-serif"
+    fontSize: "1rem"
     fontWeight: 400
-    lineHeight: 1.45
+    lineHeight: 1.5
   cell-entry:
-    fontFamily: "Arial, Helvetica, sans-serif"
-    fontSize: "clamp(1.15rem, 6vw, 2rem)"
+    fontFamily: "system-ui, -apple-system, \"Segoe UI\", Roboto, \"Helvetica Neue\", Arial, sans-serif"
+    fontSize: "1.75rem"
     fontWeight: 600
   cell-given:
-    fontFamily: "Arial, Helvetica, sans-serif"
-    fontSize: "clamp(1.15rem, 6vw, 2rem)"
-    fontWeight: 800
-  note:
-    fontFamily: "Arial, Helvetica, sans-serif"
-    fontSize: "clamp(0.45rem, 1.7vw, 0.72rem)"
+    fontFamily: "system-ui, -apple-system, \"Segoe UI\", Roboto, \"Helvetica Neue\", Arial, sans-serif"
+    fontSize: "1.75rem"
     fontWeight: 700
-  pad-digit:
-    fontFamily: "Arial, Helvetica, sans-serif"
-    fontSize: "clamp(1.2rem, 5vw, 1.6rem)"
-    fontWeight: 800
+  note:
+    fontFamily: "system-ui, -apple-system, \"Segoe UI\", Roboto, \"Helvetica Neue\", Arial, sans-serif"
+    fontSize: "0.7rem"
+    fontWeight: 600
+  help:
+    fontFamily: "system-ui, -apple-system, \"Segoe UI\", Roboto, \"Helvetica Neue\", Arial, sans-serif"
+    fontSize: "0.85rem"
+    fontWeight: 400
+    lineHeight: 1.45
+  label:
+    fontFamily: "system-ui, -apple-system, \"Segoe UI\", Roboto, \"Helvetica Neue\", Arial, sans-serif"
+    fontSize: "0.95rem"
+    fontWeight: 600
   status:
-    fontFamily: "Arial, Helvetica, sans-serif"
-    fontSize: "clamp(1.05rem, 4vw, 1.35rem)"
-    fontWeight: 800
+    fontFamily: "system-ui, -apple-system, \"Segoe UI\", Roboto, \"Helvetica Neue\", Arial, sans-serif"
+    fontSize: "0.9rem"
+    fontWeight: 600
   timer:
-    fontFamily: "Arial, Helvetica, sans-serif"
-    fontSize: "clamp(1rem, 3.8vw, 1.2rem)"
-    fontWeight: 800
+    fontFamily: "system-ui, -apple-system, \"Segoe UI\", Roboto, \"Helvetica Neue\", Arial, sans-serif"
+    fontSize: "0.9rem"
+    fontWeight: 600
     fontFeature: "tabular-nums"
 rounded:
-  sm: "5px"
-  md: "6px"
+  sm: "6px"
   lg: "8px"
 spacing:
-  xs: "6px"
+  xs: "4px"
   sm: "8px"
   md: "12px"
   lg: "16px"
-  xl: "20px"
+  xl: "24px"
 components:
   button-primary:
-    backgroundColor: "{colors.accent-blue}"
+    backgroundColor: "{colors.accent}"
     textColor: "#ffffff"
-    rounded: "{rounded.md}"
-    padding: "10px 20px"
+    rounded: "{rounded.sm}"
+    padding: "0 var(--space-4)"
     height: "44px"
-  button-outlined:
-    backgroundColor: "{colors.surface}"
-    textColor: "{colors.accent-blue}"
-    rounded: "{rounded.md}"
-    padding: "8px 14px"
+  button-primary-hover:
+    backgroundColor: "{colors.accent-deep}"
+    textColor: "#ffffff"
+    rounded: "{rounded.sm}"
+    padding: "0 var(--space-4)"
     height: "44px"
   pad-button:
     backgroundColor: "{colors.surface}"
-    textColor: "{colors.accent-blue-ink}"
-    rounded: "{rounded.md}"
-    padding: "6px 4px"
-    size: "min 44px"
+    textColor: "{colors.ink}"
+    rounded: "{rounded.sm}"
+    padding: "var(--space-1) 0"
+    height: "48px"
+  notes-toggle:
+    backgroundColor: "{colors.surface}"
+    textColor: "{colors.accent}"
+    rounded: "{rounded.sm}"
+    padding: "var(--space-1) var(--space-2)"
+    height: "48px"
+  notes-toggle-active:
+    backgroundColor: "{colors.accent}"
+    textColor: "#ffffff"
+    rounded: "{rounded.sm}"
+    padding: "var(--space-1) var(--space-2)"
+    height: "48px"
   cell:
     backgroundColor: "{colors.surface}"
-    textColor: "{colors.accent-blue-ink}"
+    textColor: "{colors.ink}"
+    rounded: "0"
+    size: "1/9 of board width"
+  cell-selected:
+    backgroundColor: "{colors.accent-tint}"
+    textColor: "{colors.ink}"
+  status-line:
+    backgroundColor: "transparent"
+    textColor: "{colors.ink-muted}"
+    height: "1.5em"
 ---
 
-# Design System: Sudoku (incumbent baseline)
+# Design System: Sudoku (quiet instrument)
 
-**Status: this document records the pre-redesign baseline only.** Captured by the `document` pass (scan mode) before the approved quiet-instrument redesign changes any pixel. The redesigned system replaces this file at the end of the redesign pass sequence.
+**Status: this document records the resulting system after the 12-pass redesign.** The pre-redesign baseline is preserved in git history (pass 2 commit `558d960`).
 
 ## Overview
 
-**Creative North Star: "The Generic Tutorial Page"**
+**Creative North Star: "The Quiet Instrument"**
 
-The incumbent is a competent but category-default web page: a mist-gray page (#eef2f7) with a bold uppercase Arial title, a large multi-line instruction paragraph as the first content a visitor reads, a saturated Google-blue action color (#1a73e8) carried by every control, and a floating white board wrapped in a heavy 3px dark border and a soft drop shadow. It reads like a form-with-a-picture-of-a-form — approachable to a first-time visitor, but every chrome element competes with the board for attention, and nothing about the visual language is specific to long, repeated sessions of concentrated play.
-
-**Key Characteristics:**
-
-- Saturated Google-blue (#1a73e8) on every interactive element — one accent, applied without restraint.
-- Arial everywhere; uppercase, letter-spaced display heading; 800-weight microtypography on almost all UI text.
-- Instruction-first vertical order: title → 245-character paragraph → new-game controls → notes toggle → board.
-- Board framed as a floating object: 3px dark border, 6px radius, 12px/30px ambient shadow, on a light page.
-- Highlighting handled as flat background tints layered by CSS class order (peer → same-value → conflict).
+A quiet, low-fatigue instrument for someone who plays Sudoku daily. The board is the page's dominant object and starts at y=103 on a 390px phone; everything else is compact, muted chrome that never competes with play. One restrained blue accent (#38648f) carries only actions and selection; surfaces are muted neutrals; there are no external fonts, no images, no shadows, no transitions, and no ornament. Geometry is stable by contract: opening any disclosure or dialog moves nothing (the difficulty picker renders as an anchored overlay; the help panel is an absolute popover; the status line reserves its height). Instructions are compressed to 189 characters behind a "How to play" disclosure — a recurrent player is never re-tutored.
 
 ## Colors
 
-A cool blue-gray neutral family with one saturated blue accent, a red error family, and a green success family.
+A restrained neutral system, muted surfaces, one accent for actions and selection, semantic red/green strictly for error/success.
 
 ### Primary
-- **Accent Blue** (#1a73e8): every primary action surface — New game, Restart, active Notes toggle, button borders on the number pad, notes toggle outline, and the browser theme color.
-- **Accent Blue Deep** (#1558b0): hover/focus state of primary buttons.
-- **Entry Blue** (#1769aa): user-entered digits and number-pad digit labels (distinct from the button-blue of chrome).
+- **Accent** (#38648f): New game and Restart fills, active Notes toggle, selected-cell ring, same-value tint edge, current-difficulty mark, help summary text, focus-visible outlines. White on it: 6.2:1.
+- **Accent Deep** (#2f5a85): hover/focus fill of primary buttons (pointer only).
+- **Accent Tint** (#d9e3f0): selected-cell background.
 
 ### Neutral
-- **Page Mist** (#eef2f7): page background; also the disabled pad-button fill.
-- **Surface** (#ffffff): board cells, buttons, difficulty picker.
-- **Ink** (#1d2939): body text; **Ink Strong** (#172033): given digits; **Ink Muted** (#526176): instructions, notes, erase accents; **Ink Soft** (#42546c): mistake counter; **Ink Disabled** (#98a2b3): completed digits on the pad.
-- **Grid Line** (#b9c4d2): 1px cell separators; **Grid Strong** (#24324a): board border and 3px box separators.
+- **Page** (#eef0f3): page background.
+- **Surface** (#ffffff): cells, buttons, pickers, pad.
+- **Ink** (#1f2937): primary text, given digits (14.7:1). **Ink Muted** (#5a6472): status copy, pad counts, erase glyph (6.0:1).
+- **Line** (#d3d8de): 1px cell separators (decorative). **Line Strong** (#4a5462): 2px board border and 3×3 block separators (7.68:1).
+- **Hover Tint** (#e8eef6): pointer-only hover fill for buttons and cells.
+- **Peer Tint** (#eef2f7): row/column/box peers of the selected cell.
+- **Same Tint** (#ccd9e8): cells sharing the selected cell's value.
+- **Focus** (#1f5c96): focus-visible outlines (6.93:1 on white).
 
 ### Semantic
-- **Selection Blue** (#d9e8ff) + inset 3px #3478f6 ring: selected cell.
-- **Peer Blue** (#eef3fa), **Same-value Blue** (#c3d9f8): smart-highlight tints.
-- **Conflict Red** (#f6cccc) / **Error Red** (#c62828) on **Error Tint** (#fff0f0): wrong entries and duplicates.
-- **Success Green** (#16794c): solve status message and the solved-board shadow tint.
+- **Error** (#b3261e) on **Error Tint** (#f8ebea): wrong entries — error owns the background in every combination (5.62:1).
+- **Conflict Tint** (#f6e3df): duplicated digits in a unit (error text on it: 5.28:1).
+- **Success** (#226b47): solved message and completion state (6.44:1).
 
-**The One Accent Rule.** Blue is the only accent color; red and green exist strictly as semantic error/success signals, never as decoration.
+**The One Accent Rule.** Blue is the only accent; red and green appear only as error/success semantics. Nothing else is saturated.
 
 ## Typography
 
-**Fonts:** Arial, Helvetica, sans-serif — one family for every role. Detector finding (baseline): Arial registers as an overused face; also the only type identity.
+**Fonts:** one system stack — `system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif` — everywhere. No web fonts.
 
-### Hierarchy
-- **Display** (700, clamp 2rem→3rem, tracking 0.08em, uppercase): the "SUDOKU" page title.
-- **Body** (400, ~1rem, line-height 1.45): the instruction paragraph.
-- **Cell digits** (600 entries / 800 givens, clamp 1.15rem→2rem): board digits.
-- **Notes** (700, clamp 0.45rem→0.72rem): pencil-mark candidates.
-- **Status/microcopy** (700–800, 0.75rem→1.35rem): pad counts, counters, timer, messages — nearly everything is 800-weight.
+### Hierarchy (fixed rem scale, no fluid clamps)
+- **Wordmark** (600, 1.25rem): "Sudoku" — 23px tall, quiet.
+- **Labels** (600, 0.95rem): status message, difficulty options, notes toggle.
+- **Status band** (600, 0.9rem): mistakes counter, timer.
+- **Help** (400, 0.85rem, 1.45 line-height): the disclosure panel copy, ink-muted.
+- **Body/labels** (400–600, 0.7–1rem): status band copy, controls, help text, pad labels.
+- **Cell digits** (fixed 1.75rem; entries 600, givens 700): weight alone distinguishes given from entry.
+- **Notes** (600, 0.7rem = 11.2px): pencil marks filling the full cell box in a 3×3 grid.
+- **Status/timer** (600, 0.9rem; timer `tabular-nums`): mistakes, timer, messages; reserved-height message line.
 
 ## Layout
 
-Centered single column (`width: min(94vw, 560px)`, `text-align: center`), vertically centered on tall viewports (`align-items: center`, body padding 24px 12px), flipping to top-aligned under 720px viewport height with tighter paddings.
+Board-first single column. Zones top→bottom: status band (wordmark left, mistakes + timer right) → controls row (New game, difficulty label, How to play, anchored difficulty picker) → the board → reserved status line → number pad (3×3 digits, erase, notes toggle) → restart (appears only at game over, moves nothing).
 
-Measured geometry (headless Chromium, before redesign):
-
-- Mobile 390×844: page scrolls to 908px. Before the board starts at y=299, chrome occupies 299px — title (37px) + instructions (104px) + new-game row (44px) + notes toggle (38px) + margins. The instruction paragraph consumes 12% of the first mobile screen. The number pad sits at y=680–784; the mistake counter and timer land at y=798/821 — the timer partially below the fold.
-- Desktop 1440×900: board is 540×540 at y=306; mistake counter and timer render below the 900px fold (page height 1122).
-- Board: CSS grid, 9 columns, aspect-ratio 1, width min(94vw, 540px).
-- Number pad: 5-column grid, 8px gap — digits 1–5 above, 6–9 + erase below.
-- Difficulty picker: stacked block below controls (hidden until New game), 2×2 option grid, 10px gaps.
+Measured geometry (headless Chromium):
+- Mobile 390×844: scrollHeight exactly 844 (no scroll). Board 366×366 at y=103 (94% of content width, first interactive surface). Message y=477, pad y=507.8 (all four rows in view), restart y=735.8. Baseline comparison: board previously at y=299.4 with 295px of chrome above.
+- Desktop 1440×900: scrollHeight exactly 900. Board 480×480 at y=103; everything on one screen (baseline: 1122 scrollHeight, status offscreen).
+- Stable geometry: opening the picker or help overlay leaves every other element's position byte-identical; game over reveals restart in reserved space.
+- Safe areas: body padding uses `max(env(safe-area-inset-*), spacing)`; `viewport-fit=cover`; compact mode under 700px viewport height (44px pad/notes, tighter gaps).
+- Overlays: difficulty picker and help panel are absolutely positioned inside `.controls-row` (`position: relative`), z-index 5, never modal, never reflow.
 
 ## Elevation & Depth
 
-Ambient soft shadows lift the board and dialog above the page; no other depth system exists.
-
-**Shadow Vocabulary**
-- Board: `0 12px 30px rgb(29 41 57 / 18%)` — solved state swaps to a green-tinted `0 12px 30px rgb(22 121 76 / 24%)`.
-- Difficulty picker: `0 8px 24px rgb(29 41 57 / 16%)`.
+Flat by contract: zero shadows, zero glows. Depth is expressed only by tonal separation (page #eef0f3 vs surface #ffffff vs tints) and the 2px line-strong board frame.
 
 ## Shapes
 
-Radii are small and utilitarian: 5px (notes toggle, restart), 6px (board, pad buttons, primary buttons), 8px (difficulty picker and options). Borders do the structural work: a 3px dark border frames the board, 3px dark lines mark 3×3 boxes, 1px light gray lines separate cells, 2px blue outlines ring interactive controls.
+- Radius 6px: buttons, cells' containers (the board frame), pad buttons, notes toggle.
+- Radius 8px: the two overlay panels (difficulty picker, help panel).
+- The board frame: 2px line-strong border; 3×3 block separators 2px, inner cell lines 1px.
 
 ## Components
 
-**Cell** — the board's atom: a 1:1 button, white surface, entry-blue 600-weight digit (given: ink-strong 800), absolute-positioned 3×3 candidate grid (58% width, pointer-events none). States: hover #f2f7ff; selected #d9e8ff + inset 3px #3478f6; peers #eef3fa; same-value #c3d9f8; conflict #f6cccc; error #c62828 on #fff0f0; disabled (game over) via board opacity 0.72.
+**Cell** — 1:1 button, surface background, entry digits ink 600 / givens ink 700. States (all AA-verified): selected #d9e3f0 + inset 2px accent ring; peers #eef2f7; same-value #ccd9e8; conflict #f6e3df; wrong entry #b3261e on #f8ebea (error owns the background over conflict); notes render as a full-cell 3×3 grid at 11.2px; focus-visible 2px #1f5c96 outline (offset −2px); disabled at game over (board dims to 0.72 via opacity only on loss); forced-colors mode swaps the selection ring for a `SelectedItem` outline.
 
-**Primary button** (New game, Restart): 44px min height, white on accent-blue, radius 6, hover/focus accent-blue-deep.
+**Number pad** — 3-column grid, 8px gaps, keypad order 1-9 top-left. Erase spans two columns ("Erase", labeled); notes toggle fills the final slot, styled as a pad button with an inverted active state. Every button ≥48px. Hover tints are pointer-gated (`@media (hover:hover)`); focus-visible is never gated.
 
-**Outlined button** (Notes toggle, pad buttons, difficulty options): 2px accent-blue border, blue-ink text on white; Notes active state inverts to blue fill/white text; pad digit button stacks digit + remaining-count.
+**Primary button** (New game, Restart) — 44px min-height, white on accent, radius 6, hover/focus accent-deep (pointer only).
 
-**Erase button**: outlined in ink-muted instead of blue; glyph ⌫.
+**Difficulty picker** — anchored overlay under New game: `role="dialog"` + `aria-labelledby`, title "Difficulty", four 44px options with `aria-current` on the active one, Cancel; Escape and outside-click dismiss without moving anything.
 
-**Difficulty picker**: framed dialog (`role="dialog"`, 2px blue border, radius 8, white surface) with a bold title, 2×2 grid of 52px-tall outlined options, and a transparent underline-on-hover Cancel.
+**Status band** — wordmark left; "Mistakes n/3" (turns error-red with "— one left" at 2/3) and tabular-nums timer right; `aria-live` message line under the board reserves its height.
 
-**Status line elements**: mistake counter (ink-soft, 800), timer (tabular-nums, 800), aria-live message (green 800; red on game over), restart button hidden until game over.
+**Help disclosure** — `<details>` summary "How to play", absolute panel, 189 characters covering digits, arrows, erase keys, the 3-mistake rule, and notes mode.
 
 ## Do's and Don'ts
 
-### Do:
-- **Do** keep every interactive control at or above 44px minimum touch height.
-- **Do** preserve the one-accent structure (blue) with red/green reserved for error/success semantics.
-- **Do** keep tabular numerals on the timer so it never jitters.
-- **Do** distinguish givens (weight 800) from entries (weight 600) by weight alone.
-- **Do** keep highlight tints ordered by strength: peer < same-value < conflict, with the selected-cell ring on top.
+### Do
+- **Do** keep the board the first interactive surface and the dominant object at every viewport.
+- **Do** keep all chrome compact and quiet: no element above the board may exceed one line.
+- **Do** keep geometry stable: overlays never reflow; every state change happens in reserved space.
+- **Do** keep one accent for actions and selection only; red/green are semantics.
+- **Do** keep touch targets ≥44px (pad/notes ≥48px) and focus-visible outlines everywhere.
+- **Do** gate all hover styles behind `@media (hover:hover)`; never gate focus.
+- **Do** use the fixed rem scale — no fluid clamps on text.
+- **Do** preserve tabular numerals on the timer and weight-only given/entry distinction.
 
-### Don't:
-- **Don't** add colors outside the recorded families; the incumbent has no other hues.
-- **Don't** animate or transition the board or controls — the incumbent is deliberately static.
-- **Don't** put instructional text between the controls and the board.
+### Don't
+- **Don't** add transitions, animations, shadows, glows, or any motion.
+- **Don't** add external fonts, images, or network-loaded assets.
+- **Don't** put instructional text above the board.
+- **Don't** introduce dark mode, persistence, undo/redo, auto-notes, hints, or statistics.
+- **Don't** let any state change move the board or the number pad.

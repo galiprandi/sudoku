@@ -563,3 +563,78 @@ Environment facts that constrain the method (stable across all passes):
   convention); bumping 40.1px cells to 44px (impossible with 9 columns
   in 390px; AA 2.5.8's 24px floor is met and the two-step
   select-then-digit flow is mistake-safe).
+
+---
+
+## Pass 12 — polish (verify, evidence, refresh DESIGN.md to the result)
+
+- **Critique snapshot:** `critique-storage latest '/work/index.html' --json`
+  → **exit 2** (target changed since the snapshot — expected after 9
+  editing passes), so this ran as an independent pass: every P0/P1 was
+  re-verified against the final code instead of trusted.
+  - **F1 (P0)** fixed — status band in the header: measured y=12 at both
+    390×844 and 1440×900, mistakes + timer visible all session
+    (baseline: y=797.9/820.9 mobile, offscreen at desktop).
+  - **F2 (P1)** fixed — game-over message y=477 + restart y=735.8 both
+    in-view; focus moves to restart on loss, to New game on solve
+    (state-script verified: `activeAtGameOver: "restart-button"`,
+    `activeAtSolve: "new-game-button"`).
+  - **F3 (P1)** fixed — "Mistakes 2/3 — one left" + critical-red class
+    at the last allowable mistake.
+  - **F4 (P1)** *intentionally kept* — restart appears only at game
+    over, in reserved space that moves nothing; the pitch's compact-
+    chrome list (new game, difficulty, notes, mistakes, timer) defines
+    the persistent controls. Recorded deferral, not an oversight.
+  - **F5 (P1)** fixed — 3×3 keypad-order pad (1-9), erase + notes in
+    the same input cluster.
+  - **F6 (P1)** fixed — picker is an anchored overlay; opening it
+    leaves every position byte-identical (baseline Δ was 246px).
+  - **F7 (P1)** fixed — roving tabindex + edge-clamped arrow-key
+    navigation (shape assumption A1).
+  - **F8 (P1)** fixed — notes toggle lives in the pad cluster at 48px.
+  - **F9 (P1)** fixed — 189-character help behind a "How to play"
+    disclosure; nothing instructional above the board.
+  - **F10 (P1)** fixed at the cell label (", incorrect" appended); the
+    fuller live-region variant (naming the cell in the announcement)
+    remains a bounded deferral — the polite counter announcement plus
+    the labeled cell cover the need without noise.
+  - **F11 (P1)** fixed — pencil marks full-cell at 11.2px.
+- **Audit P3s:** (1) static pre-render copy aligned with rendered copy
+  ("Mistakes 0/3", "Notes off" — `index.html`, 2 lines); (2) picker
+  focus trap kept as the documented non-modal exception.
+- **Evidence committed to `.impeccable/evidence/`:** final screenshots
+  `final-390x844.png` + `final-1440x900.png`, geometry JSON at both
+  viewports (390×844: board 366×366 at y=103, scrollHeight exactly 844;
+  1440×900: board 480×480 at y=103, scrollHeight exactly 900 — no
+  scrolling, everything first-screen), and the full end-to-end state
+  verification JSON (notes timer, game-over focus, restart refocus,
+  picker dismiss paths, solve lock, help Escape).
+- **Detector (MANUAL_DETECTOR_REQUIRED):** `impeccable detect --json
+  --changed` run **once** after the last web-UI edit → 3 findings, all
+  stale-DESIGN.md artifacts. After the DESIGN.md refresh below, the
+  rendered scans return **0 findings** at both 390×844 and 1440×900;
+  the source scan retains only the documented `side-tab` false
+  positive (`.cell--block-right` is the standard Sudoku 3×3 block
+  separator — functional grid geometry, not a decorative accent stripe;
+  left visible rather than suppressed with an ignore comment).
+- **DESIGN.md refreshed** to the resulting system ("The Quiet
+  Instrument"): new token frontmatter (17 colors, 9 type roles,
+  spacing, 8 components), canonical sections, measured geometry,
+  do's/don'ts; baseline preserved in git history (pass 2, commit
+  `558d960`). Sidecar `.impeccable/design.json` regenerated (17
+  colorMeta ramps, typographyMeta, shadows `[]`, motion `[]`,
+  compact-height breakpoint, 8 ds- components, narrative) and
+  **stamped** — designMdFingerprint sha256
+  `dcd0059b865e8a406a0a4cc5d7a8119205c75e0c722d485c278d52ebdeaa67a0`.
+- **Verification:** `measure align` → 0 findings at both viewports
+  (165 elements / 231 pairs; 162 / 168); `./validate.sh` green
+  (verify.js, 400-puzzle generator suite, all shell/SW/deploy/manifest
+  contract checks); `node --check` on all root scripts clean.
+- **Intentionally rejected:** adding an inline detector-ignore comment
+  for the `side-tab` false positive (suppressing a rule in shipped CSS
+  hides more than it documents); re-running the `--changed` detector a
+  second time after the copy-alignment edit (directive says once; the
+  edit touched two text nodes only and full rendered scans at both
+  viewports were run for verification); closing the critique snapshot
+  by hand (exit 2 already closed the backlog; nothing was read as
+  current).

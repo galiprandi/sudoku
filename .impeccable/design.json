@@ -1,22 +1,22 @@
 {
   "schemaVersion": 2,
-  "generatedAt": "2026-12-26T23:45:00Z",
-  "title": "Design System: Sudoku (incumbent baseline)",
+  "generatedAt": "2026-12-27T00:26:18Z",
+  "title": "Design System: Sudoku (quiet instrument)",
   "extensions": {
     "colorMeta": {
-      "page-mist": {
+      "page": {
         "role": "neutral",
-        "displayName": "Page Mist",
-        "canonical": "#eef2f7",
+        "displayName": "Page",
+        "canonical": "#eef0f3",
         "tonalRamp": [
-          "#141a24",
-          "#28313f",
-          "#4a5566",
-          "#6b7688",
-          "#8d96a6",
-          "#b4bcc9",
-          "#d4dae3",
-          "#eef2f7"
+          "#35373a",
+          "#4f5155",
+          "#6a6c6f",
+          "#84868a",
+          "#9fa1a4",
+          "#b9bbbe",
+          "#d4d6d9",
+          "#eef0f3"
         ]
       },
       "surface": {
@@ -24,194 +24,279 @@
         "displayName": "Surface",
         "canonical": "#ffffff",
         "tonalRamp": [
-          "#14181f",
-          "#2b313c",
-          "#49505d",
-          "#686f7c",
-          "#8a909b",
-          "#adb2bc",
-          "#d3d6dc",
+          "#38393d",
+          "#545658",
+          "#717274",
+          "#8d8e90",
+          "#aaaaac",
+          "#c6c7c7",
+          "#e3e3e3",
           "#ffffff"
         ]
       },
       "ink": {
         "role": "neutral",
         "displayName": "Ink",
-        "canonical": "#1d2939",
+        "canonical": "#1f2937",
         "tonalRamp": [
-          "#101720",
-          "#1d2939",
-          "#334152",
-          "#4b5a6e",
-          "#64748b",
-          "#8b98ab",
-          "#b6c0cf",
-          "#e2e8f0"
+          "#10141b",
+          "#141922",
+          "#171f29",
+          "#1b2430",
+          "#1f2937",
+          "#5e656f",
+          "#9ca1a7",
+          "#dbdddf"
         ]
       },
       "ink-muted": {
         "role": "neutral",
         "displayName": "Ink Muted",
-        "canonical": "#526176",
+        "canonical": "#5a6472",
         "tonalRamp": [
-          "#101720",
-          "#1d2939",
-          "#33445c",
-          "#526176",
-          "#7288a4",
-          "#93a6bf",
-          "#b9c7d9",
-          "#e0e7f1"
+          "#20252b",
+          "#2f343d",
+          "#3d444f",
+          "#4c5460",
+          "#5a6472",
+          "#888f99",
+          "#b6bbc1",
+          "#e5e6e8"
         ]
       },
-      "accent-blue": {
+      "accent": {
         "role": "primary",
-        "displayName": "Google Blue",
-        "canonical": "#1a73e8",
+        "displayName": "Quiet Blue",
+        "canonical": "#38648f",
         "tonalRamp": [
-          "#081d3d",
-          "#0b2f66",
-          "#0f4699",
-          "#1558b0",
-          "#1a73e8",
-          "#5b9bf0",
-          "#9dc2f8",
-          "#dce9fd"
+          "#172534",
+          "#1f344a",
+          "#274461",
+          "#305478",
+          "#38648f",
+          "#708fae",
+          "#a7bbce",
+          "#dfe6ed"
         ]
       },
-      "accent-blue-ink": {
+      "accent-deep": {
         "role": "primary",
-        "displayName": "Entry Blue",
-        "canonical": "#1769aa",
+        "displayName": "Accent Deep",
+        "canonical": "#2f5a85",
         "tonalRamp": [
-          "#05192e",
-          "#0a2c4d",
-          "#0f4271",
-          "#13568f",
-          "#1769aa",
-          "#3f8ac2",
-          "#7fb1da",
-          "#c2dbee"
+          "#142231",
+          "#1b3046",
+          "#223e5b",
+          "#284c70",
+          "#2f5a85",
+          "#6988a7",
+          "#a3b6c9",
+          "#dee5eb"
         ]
       },
-      "error-red": {
-        "role": "semantic",
-        "displayName": "Error Red",
-        "canonical": "#c62828",
+      "accent-tint": {
+        "role": "primary",
+        "displayName": "Accent Tint",
+        "canonical": "#d9e3f0",
         "tonalRamp": [
-          "#2a0505",
-          "#580d0d",
-          "#841414",
-          "#ad1d1d",
-          "#c62828",
-          "#e05c5c",
-          "#eda6a6",
-          "#fbdfdf"
+          "#31343a",
+          "#494d54",
+          "#61666e",
+          "#797f88",
+          "#9198a2",
+          "#a9b1bc",
+          "#c1cad6",
+          "#d9e3f0"
         ]
       },
-      "success-green": {
-        "role": "semantic",
-        "displayName": "Success Green",
-        "canonical": "#16794c",
-        "tonalRamp": [
-          "#03170d",
-          "#062f1d",
-          "#0a4a2f",
-          "#0f6340",
-          "#16794c",
-          "#3c9a70",
-          "#7fc4a6",
-          "#cdeadd"
-        ]
-      },
-      "grid-strong": {
+      "hover-tint": {
         "role": "neutral",
-        "displayName": "Grid Strong",
-        "canonical": "#24324a",
+        "displayName": "Hover Tint",
+        "canonical": "#e8eef6",
         "tonalRamp": [
-          "#080c13",
-          "#101827",
-          "#1a2536",
-          "#24324a",
-          "#3e4f6b",
-          "#5d6f8f",
-          "#8e9cb3",
-          "#cdd5e0"
+          "#34363b",
+          "#4d5156",
+          "#676b70",
+          "#81858b",
+          "#9b9fa6",
+          "#b4bac1",
+          "#ced4db",
+          "#e8eef6"
         ]
       },
-      "grid-line": {
+      "peer-tint": {
         "role": "neutral",
-        "displayName": "Grid Line",
-        "canonical": "#b9c4d2",
+        "displayName": "Peer Tint",
+        "canonical": "#eef2f7",
         "tonalRamp": [
-          "#161a20",
-          "#2d343e",
-          "#464f5c",
-          "#5f6a79",
-          "#798494",
-          "#98a2b0",
-          "#b9c4d2",
-          "#eef1f5"
+          "#35373b",
+          "#4f5256",
+          "#6a6c71",
+          "#84878c",
+          "#9fa2a7",
+          "#b9bdc1",
+          "#d4d7dc",
+          "#eef2f7"
+        ]
+      },
+      "same-tint": {
+        "role": "primary",
+        "displayName": "Same-Value Tint",
+        "canonical": "#ccd9e8",
+        "tonalRamp": [
+          "#40454c",
+          "#636a73",
+          "#868f9a",
+          "#a9b4c1",
+          "#ccd9e8",
+          "#dae4ee",
+          "#e9eef5",
+          "#f7f9fb"
+        ]
+      },
+      "error": {
+        "role": "semantic",
+        "displayName": "Error",
+        "canonical": "#b3261e",
+        "tonalRamp": [
+          "#391314",
+          "#581816",
+          "#761d19",
+          "#95211b",
+          "#b3261e",
+          "#c8635d",
+          "#dea09c",
+          "#f3dcdb"
+        ]
+      },
+      "error-tint": {
+        "role": "semantic",
+        "displayName": "Error Tint",
+        "canonical": "#f8ebea",
+        "tonalRamp": [
+          "#363639",
+          "#525052",
+          "#6e6a6b",
+          "#898385",
+          "#a59d9e",
+          "#c1b7b7",
+          "#dcd1d1",
+          "#f8ebea"
+        ]
+      },
+      "conflict-tint": {
+        "role": "semantic",
+        "displayName": "Conflict Tint",
+        "canonical": "#f6e3df",
+        "tonalRamp": [
+          "#363437",
+          "#524d4f",
+          "#6d6667",
+          "#887f7f",
+          "#a49897",
+          "#bfb1af",
+          "#dbcac7",
+          "#f6e3df"
+        ]
+      },
+      "success": {
+        "role": "semantic",
+        "displayName": "Success",
+        "canonical": "#226b47",
+        "tonalRamp": [
+          "#11271f",
+          "#153829",
+          "#194933",
+          "#1e5a3d",
+          "#226b47",
+          "#60947b",
+          "#9ebeae",
+          "#dce7e2"
+        ]
+      },
+      "line": {
+        "role": "neutral",
+        "displayName": "Line",
+        "canonical": "#d3d8de",
+        "tonalRamp": [
+          "#42454a",
+          "#666a6f",
+          "#8b8f94",
+          "#afb3b9",
+          "#d3d8de",
+          "#dfe3e7",
+          "#eceef0",
+          "#f8f9fa"
+        ]
+      },
+      "line-strong": {
+        "role": "neutral",
+        "displayName": "Line Strong",
+        "canonical": "#4a5462",
+        "tonalRamp": [
+          "#1c2027",
+          "#272d36",
+          "#333a44",
+          "#3e4753",
+          "#4a5462",
+          "#7d848e",
+          "#afb4ba",
+          "#e2e4e6"
+        ]
+      },
+      "focus": {
+        "role": "primary",
+        "displayName": "Focus",
+        "canonical": "#1f5c96",
+        "tonalRamp": [
+          "#102236",
+          "#14314e",
+          "#173f66",
+          "#1b4e7e",
+          "#1f5c96",
+          "#5e8ab3",
+          "#9cb7d1",
+          "#dbe5ee"
         ]
       }
     },
     "typographyMeta": {
-      "display": {
-        "displayName": "Display",
-        "purpose": "The uppercase 'SUDOKU' page title only."
+      "wordmark": {
+        "displayName": "Wordmark",
+        "purpose": "The quiet 'Sudoku' title, 1.25rem/600 — one line, never a splash."
       },
       "body": {
         "displayName": "Body",
-        "purpose": "Instruction paragraph and general text."
+        "purpose": "Help copy, dialog text, and general labels at 400."
       },
       "cell-entry": {
         "displayName": "Cell Entry",
-        "purpose": "User-entered digits; blue, 600 weight."
+        "purpose": "User-entered digits; ink, weight 600."
       },
       "cell-given": {
         "displayName": "Cell Given",
-        "purpose": "Generated given digits; near-black, 800 weight."
+        "purpose": "Generated given digits; ink, weight 700 — weight alone separates given from entry."
       },
       "note": {
         "displayName": "Note",
-        "purpose": "Pencil-mark candidates in the 3×3 mini-grid."
-      },
-      "pad-digit": {
-        "displayName": "Pad Digit",
-        "purpose": "Number-pad digit labels."
+        "purpose": "Pencil-mark candidates in the full-cell 3x3 grid at 0.7rem (11.2px)."
       },
       "status": {
         "displayName": "Status",
-        "purpose": "aria-live messages, counters, and labels; almost always 800 weight."
+        "purpose": "Mistake counter, control labels, and messages; 0.9rem/600."
       },
       "timer": {
         "displayName": "Timer",
-        "purpose": "Elapsed solve time with tabular numerals."
+        "purpose": "Elapsed solve time; tabular-nums so digits never jitter."
       }
     },
-    "shadows": [
-      {
-        "name": "board-ambient",
-        "value": "0 12px 30px rgb(29 41 57 / 18%)",
-        "purpose": "Lifts the floating board above the mist page."
-      },
-      {
-        "name": "board-complete",
-        "value": "0 12px 30px rgb(22 121 76 / 24%)",
-        "purpose": "Solved-state board shadow, tinted success green."
-      },
-      {
-        "name": "picker-ambient",
-        "value": "0 8px 24px rgb(29 41 57 / 16%)",
-        "purpose": "Lifts the difficulty picker dialog."
-      }
-    ],
+    "shadows": [],
     "motion": [],
     "breakpoints": [
       {
         "name": "compact-height",
-        "value": "(max-height: 720px)",
-        "purpose": "Tightens body padding, heading, instructions, and gaps on short viewports."
+        "value": "(max-height: 700px)",
+        "purpose": "Tightens body padding, pad/notes to 44px, and grid gaps on short viewports (landscape phones)."
       }
     ]
   },
@@ -220,100 +305,116 @@
       "name": "Primary Button",
       "kind": "button",
       "refersTo": "button-primary",
-      "description": "Solid Google-blue action button (New game, Restart) with white text.",
+      "description": "Quiet blue action button (New game, Restart); white text, 44px min-height, radius 6.",
       "html": "<button class=\"ds-btn-primary\">New game</button>",
-      "css": ".ds-btn-primary { min-height: 44px; padding: 10px 20px; border: 0; border-radius: 6px; color: #ffffff; background: #1a73e8; font: inherit; font-weight: 800; cursor: pointer; } .ds-btn-primary:hover, .ds-btn-primary:focus-visible { background: #1558b0; } .ds-btn-primary:active { background: #0f4699; }"
+      "css": ".ds-btn-primary { min-height: 44px; padding: 0 var(--space-4); border: 0; border-radius: 6px; color: #ffffff; background: #38648f; font: inherit; font-weight: 600; cursor: pointer; } @media (hover: hover) { .ds-btn-primary:hover { background: #2f5a85; } } .ds-btn-primary:focus-visible { outline: 2px solid #1f5c96; outline-offset: 2px; }"
+    },
+    {
+      "name": "Pad Button",
+      "kind": "button",
+      "refersTo": "pad-button",
+      "description": "Keypad-ordered digit button with a muted remaining-count caption; erase variant spans two columns; complete digits dim.",
+      "html": "<button class=\"ds-pad-btn\"><span class=\"ds-pad-btn__digit\">5</span><span class=\"ds-pad-btn__count\" aria-hidden=\"true\">4</span></button>",
+      "css": ".ds-pad-btn { min-height: 48px; padding: var(--space-1) 0; border: 0; border-radius: 6px; background: #ffffff; color: #1f2937; font: inherit; font-weight: 600; cursor: pointer; } @media (hover: hover) { .ds-pad-btn:hover { background: #e8eef6; } } .ds-pad-btn:focus-visible { outline: 2px solid #1f5c96; outline-offset: -2px; } .ds-pad-btn__count { font-size: 0.7rem; font-weight: 500; color: #5a6472; }"
     },
     {
       "name": "Notes Toggle",
       "kind": "button",
-      "refersTo": "button-outlined",
-      "description": "Outlined toggle for pencil-mark mode; inverts to filled blue when active.",
-      "html": "<button class=\"ds-notes-toggle\" aria-pressed=\"false\">Notes: off</button>",
-      "css": ".ds-notes-toggle { padding: 8px 14px; border: 2px solid #1a73e8; border-radius: 5px; color: #1a73e8; background: #ffffff; font: inherit; font-weight: 800; cursor: pointer; } .ds-notes-toggle:hover, .ds-notes-toggle:focus-visible { background: #e8f1fe; } .ds-notes-toggle--active, .ds-notes-toggle--active:hover { color: #ffffff; background: #1a73e8; }"
-    },
-    {
-      "name": "Pad Digit Button",
-      "kind": "button",
-      "refersTo": "pad-button",
-      "description": "Outlined digit button with a remaining-count caption; grays out when digit is complete.",
-      "html": "<button class=\"ds-pad-btn\"><span class=\"ds-pad-btn__digit\">5</span><span class=\"ds-pad-btn__count\">4</span></button>",
-      "css": ".ds-pad-btn { display: flex; flex-direction: column; align-items: center; justify-content: center; min-width: 44px; min-height: 44px; padding: 6px 4px; border: 2px solid #1a73e8; border-radius: 6px; color: #1769aa; background: #ffffff; font-size: 1.4rem; font-weight: 800; cursor: pointer; } .ds-pad-btn:hover, .ds-pad-btn:focus-visible { background: #e8f1fe; } .ds-pad-btn--complete { color: #98a2b3; border-color: #d0d7e2; background: #eef2f7; cursor: default; }"
+      "refersTo": "notes-toggle",
+      "description": "Pencil-mark mode toggle living in the pad's last grid slot; aria-pressed; inverts to accent fill when active.",
+      "html": "<button class=\"ds-notes-toggle\" aria-pressed=\"false\">Notes off</button>",
+      "css": ".ds-notes-toggle { min-height: 48px; padding: var(--space-1) var(--space-2); border: 0; border-radius: 6px; background: #ffffff; color: #38648f; font: inherit; font-weight: 600; cursor: pointer; } @media (hover: hover) { .ds-notes-toggle:hover { background: #e8eef6; } } .ds-notes-toggle:focus-visible { outline: 2px solid #1f5c96; outline-offset: -2px; } .ds-notes-toggle[aria-pressed=\"true\"] { color: #ffffff; background: #38648f; }"
     },
     {
       "name": "Board Cell",
-      "kind": "custom",
+      "kind": "cell",
       "refersTo": "cell",
-      "description": "1:1 board button with digit, optional 3×3 candidate grid, and state tints.",
-      "html": "<button class=\"ds-cell ds-cell--given\"><span class=\"ds-cell__value\">8</span></button>",
-      "css": ".ds-cell { position: relative; display: flex; align-items: center; justify-content: center; border: 0; color: #1769aa; background: #ffffff; font-size: 1.6rem; font-weight: 600; cursor: pointer; } .ds-cell--given { color: #172033; font-weight: 800; } .ds-cell:hover { background: #f2f7ff; } .ds-cell:focus-visible { outline: none; } .ds-cell--selected { background: #d9e8ff; box-shadow: inset 0 0 0 3px #3478f6; } .ds-cell--peer { background: #eef3fa; } .ds-cell--same-value { background: #c3d9f8; } .ds-cell--conflict { background: #f6cccc; } .ds-cell--error { color: #c62828; background: #fff0f0; } .ds-cell:disabled { cursor: not-allowed; }"
+      "description": "1:1 gridcell button; layered quiet states: selected tint+ring, peers, same-value, conflict, error (owns its background), full-cell 11.2px notes.",
+      "html": "<button class=\"ds-cell\" role=\"gridcell\" aria-selected=\"false\" aria-label=\"Row 4, column 2, entry, empty\"></button>",
+      "css": ".ds-cell { position: relative; border: 0; background: #ffffff; color: #1f2937; font-size: 1.75rem; font-weight: 600; cursor: pointer; } @media (hover: hover) { .ds-cell:not(:disabled):hover { background: #e8eef6; } } .ds-cell:focus-visible { outline: 2px solid #1f5c96; outline-offset: -2px; } .ds-cell--selected { background: #d9e3f0; box-shadow: inset 0 0 0 2px #38648f; } .ds-cell--peer { background: #eef2f7; } .ds-cell--same-value { background: #ccd9e8; } .ds-cell--conflict { background: #f6e3df; } .ds-cell--error, .ds-cell--error.ds-cell--selected { background: #f8ebea; color: #b3261e; } .ds-cell--given { font-weight: 700; } @media (forced-colors: active) { .ds-cell--selected { outline: 2px solid SelectedItem; outline-offset: -2px; } }"
     },
     {
       "name": "Difficulty Option",
       "kind": "button",
       "refersTo": "button-outlined",
-      "description": "52px-tall outlined difficulty choice inside the picker dialog.",
-      "html": "<button class=\"ds-difficulty-option\">Medium</button>",
-      "css": ".ds-difficulty-option { min-height: 52px; padding: 12px 10px; border: 2px solid #1a73e8; border-radius: 8px; color: #1a73e8; background: #ffffff; font: inherit; font-size: 1.05rem; font-weight: 800; cursor: pointer; } .ds-difficulty-option:hover, .ds-difficulty-option:focus-visible { background: #e8f1fd; }"
+      "description": "44px option inside the picker; aria-current marks the active difficulty.",
+      "html": "<button class=\"ds-diff-option\" aria-current=\"true\">Easy</button>",
+      "css": ".ds-diff-option { min-height: 44px; border: 0; border-radius: 6px; background: #ffffff; color: #1f2937; font: inherit; font-weight: 600; cursor: pointer; } @media (hover: hover) { .ds-diff-option:hover { background: #e8eef6; } } .ds-diff-option:focus-visible { outline: 2px solid #1f5c96; outline-offset: -2px; } .ds-diff-option[aria-current=\"true\"] { background: #d9e3f0; color: #2f5a85; }"
     },
     {
       "name": "Difficulty Picker",
-      "kind": "custom",
-      "refersTo": "difficulty-picker",
-      "description": "Framed dialog holding a title, 2×2 option grid, and cancel link.",
-      "html": "<div class=\"ds-picker\" role=\"dialog\" aria-label=\"Choose difficulty\"><p class=\"ds-picker__title\">New game difficulty</p><div class=\"ds-picker__buttons\"><button class=\"ds-difficulty-option\">Easy</button><button class=\"ds-difficulty-option\">Medium</button></div><button class=\"ds-picker__cancel\">Cancel</button></div>",
-      "css": ".ds-picker { padding: 14px; border: 2px solid #1a73e8; border-radius: 8px; background: #ffffff; box-shadow: 0 8px 24px rgb(29 41 57 / 16%); text-align: center; } .ds-picker__title { margin: 0 0 12px; color: #24324a; font-size: 1.05rem; font-weight: 800; } .ds-picker__buttons { display: grid; grid-template-columns: repeat(2, 1fr); gap: 10px; } .ds-picker__cancel { min-height: 44px; margin-top: 12px; padding: 8px 18px; border: 0; color: #526176; background: transparent; font-weight: 700; cursor: pointer; } .ds-picker__cancel:hover, .ds-picker__cancel:focus-visible { color: #24324a; text-decoration: underline; }"
+      "kind": "overlay",
+      "refersTo": "dialog",
+      "description": "Anchored overlay inside the controls row (position: relative); role=dialog, aria-labelledby; opening it moves nothing.",
+      "html": "<div class=\"ds-picker\" role=\"dialog\" aria-labelledby=\"difficulty-picker-title\" hidden><p id=\"difficulty-picker-title\">Difficulty</p></div>",
+      "css": ".ds-picker { position: absolute; top: calc(100% + 8px); left: 0; z-index: 5; width: min(100%, 20rem); padding: var(--space-3); border-radius: 8px; background: #ffffff; border: 1px solid #d3d8de; }"
     },
     {
-      "name": "Status Message",
-      "kind": "custom",
-      "refersTo": "status",
-      "description": "aria-live status line; green when solved, red on game over, reserved height when empty.",
-      "html": "<p class=\"ds-status\" role=\"status\">Solved! Well done.</p>",
-      "css": ".ds-status { min-height: 1.6em; margin: 18px 0 0; color: #16794c; font-size: 1.2rem; font-weight: 800; } .ds-status--game-over { color: #c62828; }"
+      "name": "Status Band",
+      "kind": "status",
+      "refersTo": "status-line",
+      "description": "Wordmark left, mistakes + tabular-nums timer right, in the app header; one quiet stakes signal at 2/3 mistakes.",
+      "html": "<header class=\"ds-status-band\"><h1>Sudoku</h1><p>Mistakes 0/3</p><p>00:00</p></header>",
+      "css": ".ds-status-band { display: flex; justify-content: space-between; align-items: baseline; } .ds-status-band h1 { font-size: 1.25rem; font-weight: 600; margin: 0; } .ds-status-band p { font-size: 0.9rem; font-weight: 600; color: #5a6472; margin: 0; } .ds-status-band .critical { color: #b3261e; }"
     },
     {
       "name": "Board",
-      "kind": "custom",
+      "kind": "container",
       "refersTo": "board",
-      "description": "The 9×9 grid: floating white card, 3px dark frame, mixed internal rules.",
-      "html": "<div class=\"ds-board\" role=\"group\" aria-label=\"Sudoku board\"></div>",
-      "css": ".ds-board { display: grid; grid-template-columns: repeat(9, 1fr); aspect-ratio: 1; border: 3px solid #24324a; border-radius: 6px; background: #ffffff; box-shadow: 0 12px 30px rgb(29 41 57 / 18%); overflow: hidden; }"
+      "description": "The page's dominant object: 9x9 grid, aspect-ratio 1, 2px line-strong frame, 2px block separators, 1px cell lines; starts at y=103 at 390px.",
+      "html": "<div class=\"ds-board\" role=\"grid\" aria-label=\"Sudoku board\"></div>",
+      "css": ".ds-board { display: flex; flex-direction: column; width: 100%; aspect-ratio: 1; border: 2px solid #4a5462; border-radius: 6px; } .ds-board .ds-row { display: grid; grid-template-columns: repeat(9, 1fr); flex: 1; } .ds-cell--line-right { border-right: 1px solid #d3d8de; } .ds-cell--block-right { border-right: 2px solid #4a5462; } .ds-cell--line-bottom { border-bottom: 1px solid #d3d8de; } .ds-cell--block-bottom { border-bottom: 2px solid #4a5462; }"
     }
   ],
   "narrative": {
-    "northStar": "The Generic Tutorial Page",
-    "overview": "The incumbent is a competent but category-default web page: a mist-gray page (#eef2f7) with a bold uppercase Arial title, a large multi-line instruction paragraph as the first content a visitor reads, a saturated Google-blue action color (#1a73e8) carried by every control, and a floating white board wrapped in a heavy 3px dark border and a soft drop shadow. It reads like a form-with-a-picture-of-a-form — approachable to a first-time visitor, but every chrome element competes with the board for attention, and nothing about the visual language is specific to long, repeated sessions of concentrated play.",
+    "northStar": "The Quiet Instrument",
+    "overview": "A quiet, low-fatigue instrument for a recurrent player: the board is the first interactive surface and the dominant object at every viewport, chrome is compressed to one-line elements that recede, one restrained blue accent carries only actions and selection, and geometry is stable by contract — no overlay ever moves the board or the pad, and no motion exists anywhere. Instructions live behind a 189-character disclosure so a daily player is never re-tutored.",
     "keyCharacteristics": [
-      "Saturated Google-blue (#1a73e8) on every interactive element — one accent, applied without restraint.",
-      "Arial everywhere; uppercase, letter-spaced display heading; 800-weight microtypography on almost all UI text.",
-      "Instruction-first vertical order: title → 245-character paragraph → new-game controls → notes toggle → board.",
-      "Board framed as a floating object: 3px dark border, 6px radius, 12px/30px ambient shadow, on a light page.",
-      "Highlighting handled as flat background tints layered by CSS class order (peer → same-value → conflict)."
+      "Board-first composition: at 390x844 the board starts at y=103 with only a one-line status band and one controls row above it; scrollHeight equals the viewport (no scroll).",
+      "One quiet accent (#38648f) for actions and selection; muted neutral surfaces; red/green strictly semantic.",
+      "Fixed rem type scale on a single system font stack; no web fonts; weight alone separates givens from entries.",
+      "Flat by contract: zero shadows, zero transitions, zero ornament.",
+      "Keypad-order 3x3 number pad with erase and the notes toggle in the same input cluster, all >=48px touch targets.",
+      "Overlays (difficulty picker, help) are anchored popovers that never reflow the page."
     ],
     "rules": [
       {
         "name": "The One Accent Rule",
-        "body": "Blue is the only accent color; red and green exist strictly as semantic error/success signals, never as decoration.",
+        "body": "Blue is the only accent color and appears only on actions, selection, and current-state marks; red and green exist strictly as error/success semantics, never as decoration.",
         "section": "colors"
+      },
+      {
+        "name": "The Stable Geometry Rule",
+        "body": "No state change may move the board or the number pad; disclosures render as anchored overlays and messages reserve their height.",
+        "section": "layout"
+      },
+      {
+        "name": "The Quiet Chrome Rule",
+        "body": "Nothing above the board exceeds one line; instructional weight lives behind secondary disclosure.",
+        "section": "layout"
       }
     ],
     "dos": [
-      "Do keep every interactive control at or above 44px minimum touch height.",
-      "Do preserve the one-accent structure (blue) with red/green reserved for error/success semantics.",
-      "Do keep tabular numerals on the timer so it never jitters.",
-      "Do distinguish givens (weight 800) from entries (weight 600) by weight alone.",
-      "Do keep highlight tints ordered by strength: peer < same-value < conflict, with the selected-cell ring on top."
+      "Do keep the board the first interactive surface and the dominant object at every viewport.",
+      "Do keep all chrome compact and quiet: no element above the board may exceed one line.",
+      "Do keep geometry stable: overlays never reflow; every state change happens in reserved space.",
+      "Do keep one accent for actions and selection only; red/green are semantics.",
+      "Do keep touch targets >=44px (pad/notes >=48px) and focus-visible outlines everywhere.",
+      "Do gate all hover styles behind (hover: hover); never gate focus.",
+      "Do use the fixed rem scale — no fluid clamps on text.",
+      "Do preserve tabular numerals on the timer and weight-only given/entry distinction."
     ],
     "donts": [
-      "Don't add colors outside the recorded families; the incumbent has no other hues.",
-      "Don't animate or transition the board or controls — the incumbent is deliberately static.",
-      "Don't put instructional text between the controls and the board."
+      "Don't add transitions, animations, shadows, glows, or any motion.",
+      "Don't add external fonts, images, or network-loaded assets.",
+      "Don't put instructional text above the board.",
+      "Don't introduce dark mode, persistence, undo/redo, auto-notes, hints, or statistics.",
+      "Don't let any state change move the board or the number pad."
     ]
   },
   "designMdFingerprint": {
     "algorithm": "sha256",
     "normalization": "lf-v1",
-    "digest": "e6278544dc031a9453144f46a4677e9676671c071933bee06a8bd0785a01a248"
+    "digest": "dcd0059b865e8a406a0a4cc5d7a8119205c75e0c722d485c278d52ebdeaa67a0"
   }
 }
