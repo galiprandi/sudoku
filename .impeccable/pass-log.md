@@ -523,3 +523,43 @@ Environment facts that constrain the method (stable across all passes):
   announce); blocking the notes toggle while locked (it is a harmless
   view control; notes changes on a locked board cannot mutate cells
   because the digit path is guarded).
+
+---
+
+## Pass 11 — audit (technical quality, scores + report; no fixes)
+
+- **What changed:** nothing — audit documents. Saved to
+  `.impeccable/audit/2026-12-27T00-21-12Z__project.md`.
+- **Scores:** Accessibility **3**, Performance **4**, Theming **4**,
+  Responsive **4**, Implementation Integrity **4** — **19/20 (Excellent
+  band)**. Issues: 0 P0, 0 P1, 0 P2, **2 P3**.
+- **Evidence:**
+  - Detector runs: source scan (5 findings), rendered 390×844 (7) and
+    1440×900 (7). All 10 design-system-color/font advisories verified
+    in context as stale-DESIGN.md artifacts — the colors/fonts ARE the
+    new intentional palette; the baseline document still records the
+    old one until the polish-pass refresh. The one `side-tab` warning
+    (`.cell--block-right`) is a **false positive**: it is the standard
+    Sudoku 3×3 block separator (functional grid line), not a
+    decorative accent stripe.
+  - Performance measured in-page: `render()` ≈ **1.09 ms**, full
+    select+digit+render interaction **3.30 ms**, fresh-game generation
+    easy 10.3 / medium 6.6 / hard 13.7 / expert 11.5 ms (worst single
+    run measured earlier: 84 ms). Zero animations, images, network
+    fonts, dependencies.
+  - Accessibility verified: all text/state contrasts ≥4.5:1 (error on
+    conflict-tint 5.28:1, focus ring 6.93:1), roving tabindex + arrow
+    keys, aria-selected/pressed/current, per-cell labels with
+    correctness, polite live regions, focus handoff on both end states,
+    forced-colors outline, `color-scheme: light` declared.
+  - Responsive verified: fluid 195→1440+ px, compact mode, safe-area
+    insets, hover-gated, `./validate.sh` green.
+- **P3 findings (for polish):** (1) static pre-render copy in index.html
+  ("Mistakes: 0/3", "Notes: off") differs from rendered copy ("Mistakes
+  0/3", "Notes off"); (2) picker is a non-modal popover without a focus
+  trap — **intentionally accepted** (Cancel/Esc/outside-click all
+  restore focus; a trap would fight the outside-click dismissal).
+- **Intentionally rejected:** focus trap for the picker (non-modal
+  convention); bumping 40.1px cells to 44px (impossible with 9 columns
+  in 390px; AA 2.5.8's 24px floor is met and the two-step
+  select-then-digit flow is mistake-safe).
