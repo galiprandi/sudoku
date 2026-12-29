@@ -14,8 +14,9 @@ const difficultyLabel = document.getElementById("difficulty-label");
 const difficultyPicker = document.getElementById("difficulty-picker");
 const difficultyCancelButton = document.getElementById("difficulty-cancel");
 const difficultyOptionButtons = Array.from(document.querySelectorAll(".difficulty-option"));
-const helpDetails = document.querySelector(".help");
-const helpSummary = document.querySelector(".help__summary");
+const lossOverlay = document.getElementById("loss-overlay");
+const winSurface = document.getElementById("win-surface");
+const winNewGameButton = document.getElementById("win-new-game-button");
 
 const DIFFICULTY_DISPLAY_NAMES = {
     easy: "Easy",
@@ -30,7 +31,6 @@ const DIFFICULTY_DISPLAY_NAMES = {
 let currentPuzzle = SUDOKU_PUZZLE;
 let currentSolution = SUDOKU_SOLUTION;
 let currentDifficulty = "easy";
-let userHasMadeEntry = false;
 
 const entries = SUDOKU_PUZZLE.map((row) => row.slice());
 const candidates = Array.from({ length: 81 }, () => new Set());
@@ -49,6 +49,10 @@ let elapsedSeconds = 0;
 let boardLocked = false;
 let wasGameLost = false;
 let wasSolved = false;
+// The endgame control whose click opened the difficulty picker, so Cancel
+// can hand focus back to it (the picker is only ever opened from endgame
+// surfaces — there is no configuration chrome during play).
+let difficultyPickerTrigger = null;
 
 function formatElapsedTime(totalSeconds) {
     const minutes = Math.floor(totalSeconds / 60);
@@ -299,22 +303,26 @@ function render() {
     notesToggleButton.textContent = notesMode ? "Notes on" : "Notes off";
     notesToggleButton.setAttribute("aria-pressed", String(notesMode));
     notesToggleButton.classList.toggle("notes-toggle--active", notesMode);
-    messageElement.textContent = gameLost
-        ? `Game over — ${MISTAKE_LIMIT} mistakes.`
-        : solved
-            ? "Puzzle solved."
-            : "";
-    restartButton.hidden = !gameLost;
-    messageElement.classList.toggle("status-message--game-over", gameLost);
+    // The end of a game is a decision moment, not inline text: a loss gets
+    // the floating overlay, a win stays a quiet inline surface. The inline
+    // message line only ever carries the subdued win notice (plus any
+    // non-terminal transient feedback), never the loss outcome.
+    messageElement.textContent = solved && !gameLost ? "Puzzle solved." : "";
     boardElement.classList.toggle("sudoku-board--complete", solved && !gameLost);
     boardElement.classList.toggle("sudoku-board--locked", gameLost);
+
+    // Endgame surfaces track their states on every render, so they appear
+    // exactly when a game ends, never on load, and never after a new game
+    // has begun (gameLost/solved are both false again by then).
+    lossOverlay.hidden = !gameLost;
+    winSurface.hidden = !(solved && !gameLost);
 
     // On entering an end state, focus moves to the one recovery or next
     // action instead of being dropped when the cells disable (F2).
     if (gameLost && !wasGameLost) {
         restartButton.focus();
     } else if (solved && !gameLost && !wasSolved) {
-        newGameButton.focus();
+        winNewGameButton.focus();
     }
     wasGameLost = gameLost;
     wasSolved = solved && !gameLost;
@@ -326,7 +334,6 @@ function enterDigit(digit) {
         return;
     }
 
-    userHasMadeEntry = true;
     // The clock starts on the first interaction of any kind: pencilling
     // candidates is solving time too (F23).
     startTimer();
@@ -457,7 +464,6 @@ function resetGameState() {
     mistakeCount = 0;
     gameLost = false;
     notesMode = false;
-    userHasMadeEntry = false;
     boardLocked = false;
     wasGameLost = false;
     wasSolved = false;
@@ -494,7 +500,7 @@ function startNewGame(difficulty) {
     applyGeneratedGame(generated);
 }
 
-function openDifficultyPicker() {
+function openDifficultyPicker(trigger) {
     // Mark the current difficulty so the player recognizes it instead of
     // recalling it (aria-current plus a visual cue from the stylesheet).
     for (const optionButton of difficultyOptionButtons) {
@@ -503,6 +509,7 @@ function openDifficultyPicker() {
             optionButton.dataset.difficulty === currentDifficulty ? "true" : "false"
         );
     }
+    difficultyPickerTrigger = trigger;
     difficultyPicker.hidden = false;
     const activeOption = difficultyOptionButtons.find((button) => button.dataset.difficulty === currentDifficulty);
     (activeOption || difficultyOptionButtons[0]).focus();
@@ -510,24 +517,25 @@ function openDifficultyPicker() {
 
 function closeDifficultyPicker() {
     difficultyPicker.hidden = true;
-    newGameButton.focus();
+    const trigger = difficultyPickerTrigger;
+    difficultyPickerTrigger = null;
+    if (trigger) {
+        trigger.focus();
+    }
 }
 
 // Dismiss the picker without moving focus: used for clicks that land
 // outside it (the click target keeps its own focus).
 function dismissDifficultyPicker() {
     difficultyPicker.hidden = true;
+    difficultyPickerTrigger = null;
 }
 
-function gameInProgress() {
-    return userHasMadeEntry && !gameLost && !isSolved();
-}
-
-function handleNewGameClick() {
-    if (gameInProgress() && !window.confirm("Start a new game? Your current progress will be lost.")) {
-        return;
-    }
-    openDifficultyPicker();
+// New games begin only where a game has just ended: the trigger is always
+// an endgame-surface button (loss overlay or win surface). Nothing in the
+// play-time chrome can start or reconfigure a game.
+function handleNewGameClick(event) {
+    openDifficultyPicker(event.currentTarget);
 }
 
 const padDigitButtons = [];
@@ -584,11 +592,13 @@ notesToggleButton.addEventListener("click", () => {
 });
 restartButton.addEventListener("click", restartGame);
 newGameButton.addEventListener("click", handleNewGameClick);
+winNewGameButton.addEventListener("click", handleNewGameClick);
 difficultyCancelButton.addEventListener("click", closeDifficultyPicker);
 for (const optionButton of difficultyOptionButtons) {
     optionButton.addEventListener("click", () => {
-        startNewGame(optionButton.dataset.difficulty);
         difficultyPicker.hidden = true;
+        difficultyPickerTrigger = null;
+        startNewGame(optionButton.dataset.difficulty);
         focusFirstEmptyCell();
     });
 }
@@ -602,20 +612,15 @@ document.addEventListener("click", (event) => {
     if (difficultyPicker.hidden) {
         return;
     }
-    if (difficultyPicker.contains(event.target) || newGameButton.contains(event.target)) {
+    if (difficultyPicker.contains(event.target)) {
         return;
     }
+    // The picker only ever opens on top of an endgame surface; clicking the
+    // rest of the screen (overlay backdrop, board, page) dismisses it and
+    // leaves the endgame surface exactly as it was.
     dismissDifficultyPicker();
-});
-document.addEventListener("keydown", (event) => {
-    if (event.key === "Escape" && helpDetails.open) {
-        helpDetails.open = false;
-        helpSummary.focus();
-    }
 });
 boardElement.addEventListener("keydown", handleKeydown);
 
 // First load: a brand-new visitor lands directly in an Easy game.
 startNewGame("easy");
-updateTimerDisplay();
-render();

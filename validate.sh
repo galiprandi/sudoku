@@ -523,8 +523,10 @@ if (!/generatePuzzle\(/.test(source)) {
     process.exit(1);
 }
 
-if (!/confirm\(/.test(source)) {
-    console.error("app.js: mid-game discard confirmation is missing");
+// New games now begin only on end-of-game surfaces: there is deliberately
+// no mid-game new-game control, so no mid-game discard confirmation exists.
+if (/confirm\(/.test(source)) {
+    console.error("app.js: mid-game confirm() dialog found; mid-game escape affordances must not exist");
     process.exit(1);
 }
 NODE
