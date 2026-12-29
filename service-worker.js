@@ -15,7 +15,7 @@
 //     in-progress game is never disrupted. The fresh version is served from
 //     the next ordinary reload/navigation onward.
 
-const CACHE_NAME = "sudoku-shell-v6";
+const CACHE_NAME = "sudoku-shell-v7";
 const APP_SHELL = [
     "./",
     "./index.html",

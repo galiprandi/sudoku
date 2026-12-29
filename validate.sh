@@ -781,6 +781,227 @@ NODE
     rm -f validate-sw-primitives.err
 fi
 
+# ---------------------------------------------------------------------------
+# Expert-oriented chrome simplification: no help/rules surface, no
+# actionable control in play-time chrome, endgame-only configuration with a
+# Medium default + remembered difficulty, endgame-only sharing, and full
+# service-worker coverage of every runtime asset (offline guarantee).
+# ---------------------------------------------------------------------------
+if [ ! -f index.html ]; then
+    report_failure "index.html is missing"
+else
+    if ! node <<'NODE' 2>validate-expert-chrome.err
+"use strict";
+
+const fs = require("fs");
+
+let failed = false;
+function err(message) {
+    console.error(message);
+    failed = true;
+}
+
+const html = fs.readFileSync("index.html", "utf8");
+
+// No help/rules/onboarding surface may exist in any form.
+if (/how to play/i.test(html) || /class="help/.test(html) || /<details\b/i.test(html)) {
+    err("index.html: a help/rules surface (How to play, details/disclosure) still exists");
+}
+
+// Play-time chrome must carry no actionable controls: no controls row.
+if (/controls-row/.test(html)) {
+    err("index.html: a persistent controls row still exists in the play-time chrome");
+}
+
+// New-game actions and share affordances must live inside endgame surfaces.
+const lossOverlayAt = html.indexOf('id="loss-overlay"');
+const winSurfaceAt = html.indexOf('id="win-surface"');
+const boardAt = html.indexOf('id="board"');
+if (lossOverlayAt === -1) {
+    err("index.html: loss overlay element with id \"loss-overlay\" is missing");
+}
+if (winSurfaceAt === -1) {
+    err("index.html: win surface element with id \"win-surface\" is missing");
+}
+if (lossOverlayAt !== -1 && winSurfaceAt !== -1) {
+    for (const id of ["restart-button", "new-game-button", "loss-share-result", "loss-share-app"]) {
+        const at = html.indexOf(`id="${id}"`);
+        if (at === -1) {
+            err(`index.html: loss overlay control "${id}" is missing`);
+        } else if (at < lossOverlayAt) {
+            err(`index.html: "${id}" must live inside the loss overlay, not in play-time chrome`);
+        }
+    }
+    for (const id of ["win-new-game-button", "win-share-result", "win-share-app"]) {
+        const at = html.indexOf(`id="${id}"`);
+        if (at === -1) {
+            err(`index.html: win surface control "${id}" is missing`);
+        } else if (at < winSurfaceAt || at > lossOverlayAt) {
+            err(`index.html: "${id}" must live inside the win surface`);
+        }
+    }
+}
+
+// The difficulty echo during play must be passive text, not a control.
+const labelMatch = html.match(/<span\b[^>]*\bid\s*=\s*"difficulty-label"[^>]*>/);
+if (!labelMatch) {
+    err("index.html: difficulty label must be a passive span, not a control");
+}
+
+// Endgame surfaces and the picker must start hidden (no overlay on load).
+for (const id of ["loss-overlay", "win-surface", "difficulty-picker"]) {
+    const elementMatch = html.match(new RegExp(`\\bid\\s*=\\s*"${id}"[^>]*>`));
+    if (elementMatch && !/hidden/.test(elementMatch[0])) {
+        err(`index.html: "${id}" must render hidden by default (no overlay on load)`);
+    }
+}
+
+if (boardAt !== -1 && lossOverlayAt !== -1 && lossOverlayAt < boardAt) {
+    err("index.html: the loss overlay must not precede the board");
+}
+
+process.exit(failed ? 1 : 0);
+NODE
+    then
+        report_failure "expert chrome simplification markup validation failed:"
+        cat validate-expert-chrome.err >&2
+    fi
+    rm -f validate-expert-chrome.err
+fi
+
+if [ -f app.js ]; then
+    if ! node <<'NODE' 2>validate-expert-behavior.err
+"use strict";
+
+const fs = require("fs");
+
+let failed = false;
+function err(message) {
+    console.error(message);
+    failed = true;
+}
+
+const source = fs.readFileSync("app.js", "utf8");
+
+// Medium default + remembered difficulty with graceful storage degradation.
+const defaultDifficulty = source.match(/DEFAULT_DIFFICULTY\s*=\s*"([^"]+)"/);
+if (!defaultDifficulty) {
+    err("app.js: DEFAULT_DIFFICULTY constant is missing");
+} else if (defaultDifficulty[1] !== "medium") {
+    err(`app.js: DEFAULT_DIFFICULTY must be "medium", found "${defaultDifficulty[1]}"`);
+}
+for (const name of ["readStoredDifficulty", "persistDifficulty"]) {
+    if (!new RegExp(`\\bfunction\\s+${name}\\s*\\(`).test(source)) {
+        err(`app.js: difficulty persistence function ${name}() is missing`);
+    }
+}
+if (!/window\.localStorage/.test(source)) {
+    err("app.js: localStorage persistence is missing");
+}
+
+// Endgame surfaces track their states on every render.
+if (!/lossOverlay\.hidden\s*=\s*!gameLost/.test(source)) {
+    err("app.js: loss overlay visibility must follow the lost state on every render");
+}
+if (!/winSurface\.hidden\s*=\s*!\(solved && !gameLost\)/.test(source)) {
+    err("app.js: win surface visibility must follow the solved state on every render");
+}
+
+// The inline message must never carry the loss outcome.
+if (/messageElement\.textContent\s*=\s*gameLost/.test(source)) {
+    err("app.js: the loss outcome must not be communicated through the inline message");
+}
+
+// Notes: state semantics without geometry changes.
+if (/notesToggleButton\.textContent/.test(source)) {
+    err("app.js: the notes label must not change on toggle (stable geometry)");
+}
+if (!/notesToggleButton\.setAttribute\(\s*"aria-pressed"/.test(source)) {
+    err("app.js: the notes control must expose its state via aria-pressed");
+}
+
+// Sharing: Web Share API with clipboard fallback, never a hard dependency.
+for (const name of ["deliverShare", "shareResult", "shareApp"]) {
+    if (!new RegExp(`\\bfunction\\s+${name}\\s*\\(`).test(source)) {
+        err(`app.js: sharing function ${name}() is missing`);
+    }
+}
+if (!/navigator\.share/.test(source)) {
+    err("app.js: Web Share API usage is missing");
+}
+if (!/navigator\.clipboard/.test(source)) {
+    err("app.js: clipboard fallback for sharing is missing");
+}
+if (!/AbortError/.test(source)) {
+    err("app.js: share cancellation must be distinguished from share failure");
+}
+
+// No help/rules wiring may survive.
+if (/helpDetails|helpSummary|\.help\b/.test(source)) {
+    err("app.js: how-to-play wiring still exists");
+}
+
+process.exit(failed ? 1 : 0);
+NODE
+    then
+        report_failure "expert chrome simplification behavior validation failed:"
+        cat validate-expert-behavior.err >&2
+    fi
+    rm -f validate-expert-behavior.err
+fi
+
+# Offline guarantee: every runtime asset referenced by index.html must be
+# part of the service worker's precached app shell.
+if [ -f index.html ] && [ -f service-worker.js ]; then
+    if ! node <<'NODE' 2>validate-sw-coverage.err
+"use strict";
+
+const fs = require("fs");
+
+let failed = false;
+function err(message) {
+    console.error(message);
+    failed = true;
+}
+
+const html = fs.readFileSync("index.html", "utf8");
+const sw = fs.readFileSync("service-worker.js", "utf8");
+
+const shellMatch = sw.match(/APP_SHELL\s*=\s*\[([\s\S]*?)\]/);
+if (!shellMatch) {
+    err("service-worker.js: APP_SHELL precache list not found");
+    process.exit(1);
+}
+const shell = new Set();
+for (const match of shellMatch[1].matchAll(/"([^"]+)"/g)) {
+    shell.add(match[1].replace(/^\.\//, "").replace(/\/$/, ""));
+}
+
+const referenced = [];
+for (const match of html.matchAll(/<script\b[^>]*\bsrc\s*=\s*"([^"]+)"/g)) {
+    referenced.push({ asset: match[1], origin: "index.html script" });
+}
+for (const match of html.matchAll(/<link\b[^>]*\bhref\s*=\s*"([^"]+)"/g)) {
+    referenced.push({ asset: match[1], origin: "index.html link" });
+}
+
+for (const { asset, origin } of referenced) {
+    if (/^https?:\/\//.test(asset) || asset.startsWith("data:")) continue;
+    const normalized = asset.replace(/^\.\//, "");
+    if (!shell.has(normalized)) {
+        err(`service worker coverage: "${asset}" referenced by ${origin} is not precached in APP_SHELL`);
+    }
+}
+
+process.exit(failed ? 1 : 0);
+NODE
+    then
+        report_failure "service-worker runtime asset coverage validation failed:"
+        cat validate-sw-coverage.err >&2
+    fi
+    rm -f validate-sw-coverage.err
+fi
+
 if [ -f verify.js ]; then
     echo "validate.sh: running repository verification script verify.js"
     if ! node verify.js; then
