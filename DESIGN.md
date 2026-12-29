@@ -182,7 +182,7 @@ Board-first single column. Zones top→bottom: status band (wordmark left; passi
 Measured geometry (headless Chromium, `test-offline.js`):
 - Mobile 390×844: scrollHeight exactly 844 (no scroll). Status band is one line (header bottom y=35), board 366×366 at y=47 — the board's top edge moved up from the redesign's y=103 because the play-time controls row no longer exists. Pad bottom y=668; the whole input cluster sits well inside the first screen.
 - Desktop 1440×900: scrollHeight exactly 900. Board 480×480 at y=47; pad bottom y=782; everything on one screen.
-- Stable geometry: endgame surfaces appear in reserved or floating space — the loss overlay and picker never reflow the board or the pad; the win surface occupies reserved space between the status line and the pad; toggling notes changes no geometry (measured byte-identical rect before/after).
+- Stable geometry: during play nothing ever reflows. The loss overlay and picker are floating layers that move nothing. The one insertion in flow is the win surface, which appears between the status line and the pad when the game is solved — the pad (inert by then) yields exactly one row; the board and everything above it never move (measured: board top y=47 in both states, one screen). Toggling notes changes no geometry (measured byte-identical rect before/after).
 - Safe areas: body padding uses `max(env(safe-area-inset-*), spacing)`; `viewport-fit=cover`; compact mode under 700px viewport height (44px pad/notes, tighter gaps).
 - Overlays: loss overlay `position: fixed`, z-index 20, non-modal (never a focus trap); picker `position: fixed`, z-index 30, centered card, Escape/outside-click dismiss with focus returned to its trigger.
 
@@ -206,7 +206,7 @@ Flat by contract: zero shadows, zero glows. Depth is expressed only by tonal sep
 
 **Endgame surfaces** — the only place configuration and sharing live.
 - **Loss overlay** (`#loss-overlay`): fixed full-viewport layer over a translucent page-tint backdrop (rgba(238,240,243,0.84)) — the board stays visible behind it. Centered bordered card: error-ink title "Game over", muted "3 of 3 mistakes.", a two-column action row (Restart this puzzle / New game), and quiet share affordances. `role="dialog"` + `aria-labelledby`, non-modal (never a focus trap); focus moves into the card when the game ends. It appears exactly on loss — never on load, never after a new game begins.
-- **Win surface** (`#win-surface`): deliberately subdued — no overlay. The inline message line reads "Puzzle solved." and the surface is a small centered row (New game, Share result, Share app) in reserved space between the status line and the pad, so a finished puzzle always has a reachable next-game path.
+- **Win surface** (`#win-surface`): deliberately subdued — no overlay. The inline message line reads "Puzzle solved." and the surface is a small centered row (New game, Share result, Share app) that appears inline between the status line and the pad when the board is solved — it sits next to the win notice (never below the fold, even on short viewports) and pushes only the now-inert pad down by its own one row height, so a finished puzzle always has a reachable next-game path.
 - **Sharing** (both surfaces): "Share result" (difficulty, outcome, time as one compact text) and "Share app" (the app URL). Web Share API where available (user cancellation is not a failure), clipboard fallback otherwise — both work offline; if neither is available the tap resolves to a reserved-height status line ("Copied to clipboard." / "Sharing unavailable.") — never an error, never a dead button. No share affordance exists during active play.
 
 **Difficulty picker** — a centered card opened only from an endgame surface's New game action: `role="dialog"` + `aria-labelledby`, title "New game", four 44px options with `aria-current` on the remembered difficulty, Cancel. Escape and outside-click dismiss and return focus to the triggering surface. First-time players default to Medium; the difficulty chosen for a new game is remembered in `localStorage` (`sudoku.difficulty`) and preselected the next time — storage failures (private mode, disabled storage, corrupted values) degrade silently to Medium.
@@ -220,7 +220,7 @@ Flat by contract: zero shadows, zero glows. Depth is expressed only by tonal sep
 - **Do** keep all chrome compact and quiet: no element above the board may exceed one line.
 - **Do** keep play-time chrome free of actions: during a game the only controls are the instruments of play (pad, notes, board) — never new-game, difficulty or share affordances.
 - **Do** begin every new game from an endgame surface; keep the difficulty picker reachable from both win and loss.
-- **Do** keep geometry stable: overlays never reflow; every state change happens in reserved space.
+- **Do** keep geometry stable: overlays never reflow; during play every state change happens in reserved space. The one in-flow insertion is the win surface at endgame, which yields the (inert) pad by a single row and never moves the board.
 - **Do** keep one accent for actions and selection only; red/green are semantics.
 - **Do** keep touch targets ≥44px (pad/notes ≥48px) and focus-visible outlines everywhere.
 - **Do** gate all hover styles behind `@media (hover:hover)`; never gate focus.
