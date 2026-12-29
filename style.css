@@ -2,8 +2,12 @@
 /* Quiet-instrument system: one restrained accent, muted neutrals, no
    decorative depth. Tokens carry every color and spacing value; semantic
    colors (error, success) are reserved for their meaning and never used
-   as decoration. Three stable zones: status band, board, input cluster.
-   State changes never reflow the page. */
+   as decoration. Zones: status band (in-game instruments only), board,
+   input cluster. Configuration lives in end-of-game surfaces: the loss
+   overlay and the win surface; nothing in the play-time chrome is
+   actionable. During play no state change ever reflows the page; the one
+   in-flow insertion is the win surface at endgame, which yields only the
+   (by then inert) number pad by a single row. */
 
 :root {
     --page: #eef0f3;
@@ -34,6 +38,12 @@
     box-sizing: border-box;
 }
 
+/* Endgame surfaces and dialogs are flex containers when open; make the
+   hidden attribute authoritative so no open display value leaks through. */
+[hidden] {
+    display: none !important;
+}
+
 body {
     margin: 0;
     min-height: 100vh;
@@ -59,7 +69,8 @@ body {
     text-align: center;
 }
 
-/* Zone 1: status band. Wordmark left, the two board instruments right. */
+/* Zone 1: status band. Wordmark left, the two board instruments and the
+   passive difficulty note right. Nothing here is a control. */
 .app-header {
     display: flex;
     align-items: baseline;
@@ -82,6 +93,15 @@ h1 {
     margin: 0;
 }
 
+/* The only tolerated configuration echo during play: a quiet, smaller,
+   non-interactive note of what is on the board. */
+.difficulty-label {
+    color: var(--ink-muted);
+    font-size: 0.8rem;
+    font-weight: 500;
+    font-variant-numeric: tabular-nums;
+}
+
 .mistake-counter {
     margin: 0;
     color: var(--ink-muted);
@@ -100,174 +120,6 @@ h1 {
     font-size: 0.9rem;
     font-variant-numeric: tabular-nums;
     font-weight: 600;
-}
-
-/* Zone 1b: controls row — New game, current difficulty, and the secondary
-   help disclosure on the quiet right edge. */
-.controls-row {
-    position: relative;
-    display: flex;
-    align-items: center;
-    gap: var(--space-3);
-    margin: 0 0 var(--space-3);
-}
-
-.new-game-button {
-    min-height: 44px;
-    padding: var(--space-2) var(--space-4);
-    border: 0;
-    border-radius: 6px;
-    color: var(--surface);
-    background: var(--accent);
-    font: inherit;
-    font-weight: 600;
-    cursor: pointer;
-    touch-action: manipulation;
-}
-
-.new-game-button:focus-visible {
-    background: var(--accent-deep);
-}
-
-.difficulty-label {
-    color: var(--ink-muted);
-    font-size: 0.9rem;
-    font-weight: 500;
-}
-
-.help {
-    position: relative;
-    margin-left: auto;
-}
-
-.help__summary {
-    min-height: 44px;
-    display: inline-flex;
-    align-items: center;
-    padding: 0 var(--space-2);
-    border-radius: 6px;
-    color: var(--accent);
-    font-size: 0.9rem;
-    font-weight: 500;
-    cursor: pointer;
-    list-style: none;
-}
-
-.help__summary::-webkit-details-marker {
-    display: none;
-}
-
-.help__summary::after {
-    content: "";
-    display: inline-block;
-    width: 6px;
-    height: 6px;
-    margin-left: 6px;
-    border-right: 1.5px solid currentcolor;
-    border-bottom: 1.5px solid currentcolor;
-    transform: rotate(45deg);
-    transition: none;
-}
-
-.help[open] .help__summary::after {
-    transform: rotate(225deg);
-}
-
-.help__summary:focus-visible {
-    background: var(--hover-tint);
-}
-
-/* The help panel opens as an overlay: nothing in the flow moves. */
-.help__panel {
-    position: absolute;
-    top: calc(100% + var(--space-2));
-    right: 0;
-    z-index: 4;
-    width: min(21rem, calc(100vw - 2 * var(--space-3)));
-    padding: var(--space-3) var(--space-4);
-    border: 1px solid var(--line-strong);
-    border-radius: 8px;
-    background: var(--surface);
-    text-align: left;
-}
-
-.help__panel p {
-    margin: 0;
-    color: var(--ink-muted);
-    font-size: 0.85rem;
-    line-height: 1.45;
-}
-
-/* Difficulty picker: a transient overlay anchored under the controls row.
-   Opening it never reflows the board or the input cluster. */
-.difficulty-picker {
-    position: absolute;
-    top: calc(100% + var(--space-2));
-    left: 0;
-    z-index: 5;
-    width: min(100%, 20rem);
-    margin: 0;
-    padding: var(--space-3);
-    border: 1px solid var(--line-strong);
-    border-radius: 8px;
-    background: var(--surface);
-}
-
-.difficulty-picker__title {
-    margin: 0 0 var(--space-3);
-    color: var(--ink);
-    font-size: 1rem;
-    font-weight: 600;
-    text-align: left;
-}
-
-.difficulty-picker__buttons {
-    display: grid;
-    grid-template-columns: repeat(2, 1fr);
-    gap: var(--space-2);
-}
-
-.difficulty-option {
-    min-height: 44px;
-    padding: var(--space-2);
-    border: 1px solid var(--accent);
-    border-radius: 6px;
-    color: var(--accent);
-    background: var(--surface);
-    font: inherit;
-    font-size: 0.95rem;
-    font-weight: 600;
-    cursor: pointer;
-    touch-action: manipulation;
-}
-
-.difficulty-option:focus-visible {
-    background: var(--hover-tint);
-}
-
-.difficulty-option[aria-current="true"] {
-    color: var(--accent-deep);
-    border-color: var(--accent-deep);
-    border-width: 2px;
-}
-
-.difficulty-cancel {
-    min-height: 44px;
-    margin: var(--space-3) 0 0;
-    padding: var(--space-2) var(--space-4);
-    border: 0;
-    border-radius: 6px;
-    color: var(--ink-muted);
-    background: transparent;
-    font: inherit;
-    font-weight: 500;
-    cursor: pointer;
-    touch-action: manipulation;
-}
-
-.difficulty-cancel:focus-visible {
-    color: var(--ink);
-    text-decoration: underline;
 }
 
 /* Zone 2: the board — the dominant object. */
@@ -316,14 +168,6 @@ h1 {
         background: var(--peer-tint);
     }
 
-    .help__summary:hover {
-        background: var(--hover-tint);
-    }
-
-    .new-game-button:hover {
-        background: var(--accent-deep);
-    }
-
     .pad-button:hover {
         background: var(--hover-tint);
     }
@@ -362,8 +206,8 @@ h1 {
     }
 
     .notes-toggle--active:hover {
-        color: var(--surface);
-        background: var(--accent);
+        color: var(--accent-deep);
+        background: var(--accent-tint);
     }
 
     .difficulty-option:hover {
@@ -375,8 +219,17 @@ h1 {
         text-decoration: underline;
     }
 
-    .restart-button:hover {
+    .primary-button:hover {
         background: var(--accent-deep);
+    }
+
+    .secondary-button:hover {
+        background: var(--hover-tint);
+    }
+
+    .share-button:hover {
+        color: var(--ink);
+        text-decoration: underline;
     }
 }
 
@@ -428,18 +281,15 @@ h1 {
     opacity: 0.72;
 }
 
-/* Reserved-height status line directly under the board: outcome messages
-   appear in view without moving anything. */
+/* Reserved-height status line directly under the board: the subdued win
+   notice (and any non-terminal feedback) appears in view without moving
+   anything. The loss outcome never renders here — it gets the overlay. */
 .status-message {
     min-height: 1.5em;
     margin: var(--space-2) 0;
     color: var(--success);
     font-size: 0.95rem;
     font-weight: 600;
-}
-
-.status-message--game-over {
-    color: var(--error);
 }
 
 .sudoku-board--complete {
@@ -562,37 +412,41 @@ h1 {
     color: var(--ink-muted);
 }
 
+/* Notes control, demoted: same grid slot, same 48px target, same geometry
+   in both states — but no border, no fill, smaller type and muted ink, so
+   the digit keys stay the visually dominant instrument. The active state
+   is a quiet accent tint plus accent-deep ink; state is also carried by
+   aria-pressed for assistive tech. */
 .notes-toggle {
     min-height: 48px;
     margin: 0;
-    border: 1px solid var(--line-strong);
+    border: 0;
     border-radius: 6px;
-    color: var(--accent);
-    background: var(--surface);
+    color: var(--ink-muted);
+    background: transparent;
     font: inherit;
-    font-size: 0.95rem;
-    font-weight: 600;
+    font-size: 0.8rem;
+    font-weight: 500;
     cursor: pointer;
     touch-action: manipulation;
     user-select: none;
 }
 
 .notes-toggle:focus-visible {
-    background: var(--hover-tint);
+    outline: 2px solid var(--focus);
+    outline-offset: -2px;
 }
 
 .notes-toggle--active,
 .notes-toggle--active:focus-visible {
-    color: var(--surface);
-    background: var(--accent);
-    border-color: var(--accent);
+    color: var(--accent-deep);
+    background: var(--accent-tint);
 }
 
-/* Game-over recovery: appears last so showing it never moves anything. */
-.restart-button {
-    margin: var(--space-3) 0 0;
-    padding: var(--space-2) var(--space-4);
+/* Buttons shared by the endgame surfaces. */
+.primary-button {
     min-height: 44px;
+    padding: var(--space-2) var(--space-4);
     border: 0;
     border-radius: 6px;
     color: var(--surface);
@@ -603,8 +457,202 @@ h1 {
     touch-action: manipulation;
 }
 
-.restart-button:focus-visible {
+.primary-button:focus-visible {
     background: var(--accent-deep);
+}
+
+.secondary-button {
+    min-height: 44px;
+    padding: var(--space-2) var(--space-4);
+    border: 1px solid var(--accent);
+    border-radius: 6px;
+    color: var(--accent);
+    background: var(--surface);
+    font: inherit;
+    font-weight: 600;
+    cursor: pointer;
+    touch-action: manipulation;
+}
+
+.secondary-button:focus-visible {
+    background: var(--hover-tint);
+}
+
+/* Win surface: a subdued inline row that appears right under the status
+   line when the board is solved, next to the win notice; the (by then
+   inert) pad yields exactly one row for it. It exists so a finished puzzle
+   always carries a reachable path to the next game. */
+.win-surface {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: center;
+    gap: var(--space-2);
+    margin: 0 0 var(--space-2);
+}
+
+/* Loss surface: the one floating decision moment. The board stays visible
+   behind a translucent page-tint backdrop; the card is a plain bordered
+   surface in the flat system (no shadow, no motion). */
+.loss-overlay {
+    position: fixed;
+    inset: 0;
+    z-index: 20;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding:
+        max(var(--space-4), env(safe-area-inset-top))
+        max(var(--space-4), env(safe-area-inset-right))
+        max(var(--space-4), env(safe-area-inset-bottom))
+        max(var(--space-4), env(safe-area-inset-left));
+    background: rgba(238, 240, 243, 0.84);
+}
+
+.loss-card {
+    width: min(22rem, 100%);
+    padding: var(--space-4);
+    border: 1px solid var(--line-strong);
+    border-radius: 8px;
+    background: var(--surface);
+}
+
+.loss-title {
+    margin: 0 0 var(--space-1);
+    color: var(--error);
+    font-size: 1.25rem;
+    font-weight: 600;
+}
+
+.loss-detail {
+    margin: 0 0 var(--space-3);
+    color: var(--ink-muted);
+    font-size: 0.9rem;
+    font-weight: 500;
+    font-variant-numeric: tabular-nums;
+}
+
+.loss-actions {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: var(--space-2);
+}
+
+/* Sharing lives only on endgame surfaces. The affordances are quiet text
+   buttons — clearly secondary to the outcome actions — and the reserved-
+   height status line reports the copy outcome without moving anything. */
+.share-actions {
+    display: flex;
+    justify-content: center;
+    gap: var(--space-2);
+    margin: var(--space-2) 0 0;
+}
+
+.share-button {
+    min-height: 44px;
+    padding: var(--space-1) var(--space-3);
+    border: 0;
+    border-radius: 6px;
+    color: var(--ink-muted);
+    background: transparent;
+    font: inherit;
+    font-size: 0.9rem;
+    font-weight: 500;
+    cursor: pointer;
+    touch-action: manipulation;
+}
+
+.share-button:focus-visible {
+    color: var(--ink);
+    text-decoration: underline;
+}
+
+.share-status {
+    min-height: 1.2em;
+    margin: var(--space-1) 0 0;
+    color: var(--ink-muted);
+    font-size: 0.8rem;
+    font-weight: 500;
+}
+
+/* On the inline win surface the status line wraps onto its own row. */
+.win-surface .share-status {
+    flex-basis: 100%;
+    margin: 0;
+}
+
+/* Difficulty picker: opened only from an endgame surface's New game
+   action, rendered as a centered card over the finished game. Opening it
+   never reflows the board or the input cluster. */
+.difficulty-picker {
+    position: fixed;
+    top: 50%;
+    left: 50%;
+    z-index: 30;
+    width: min(20rem, calc(100vw - 2 * var(--space-4)));
+    margin: 0;
+    padding: var(--space-3);
+    border: 1px solid var(--line-strong);
+    border-radius: 8px;
+    background: var(--surface);
+    transform: translate(-50%, -50%);
+}
+
+.difficulty-picker__title {
+    margin: 0 0 var(--space-3);
+    color: var(--ink);
+    font-size: 1rem;
+    font-weight: 600;
+    text-align: left;
+}
+
+.difficulty-picker__buttons {
+    display: grid;
+    grid-template-columns: repeat(2, 1fr);
+    gap: var(--space-2);
+}
+
+.difficulty-option {
+    min-height: 44px;
+    padding: var(--space-2);
+    border: 1px solid var(--accent);
+    border-radius: 6px;
+    color: var(--accent);
+    background: var(--surface);
+    font: inherit;
+    font-size: 0.95rem;
+    font-weight: 600;
+    cursor: pointer;
+    touch-action: manipulation;
+}
+
+.difficulty-option:focus-visible {
+    background: var(--hover-tint);
+}
+
+.difficulty-option[aria-current="true"] {
+    color: var(--accent-deep);
+    border-color: var(--accent-deep);
+    border-width: 2px;
+}
+
+.difficulty-cancel {
+    min-height: 44px;
+    margin: var(--space-3) 0 0;
+    padding: var(--space-2) var(--space-4);
+    border: 0;
+    border-radius: 6px;
+    color: var(--ink-muted);
+    background: transparent;
+    font: inherit;
+    font-weight: 500;
+    cursor: pointer;
+    touch-action: manipulation;
+}
+
+.difficulty-cancel:focus-visible {
+    color: var(--ink);
+    text-decoration: underline;
 }
 
 noscript {
@@ -625,8 +673,7 @@ noscript {
             max(var(--space-2), env(safe-area-inset-left));
     }
 
-    .app-header,
-    .controls-row {
+    .app-header {
         margin-bottom: var(--space-2);
     }
 

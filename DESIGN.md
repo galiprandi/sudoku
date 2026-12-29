@@ -1,6 +1,6 @@
 ---
 name: Sudoku
-description: Quiet minimalist instrument for recurrent players — board-first, low-fatigue, stable geometry, compact chrome, one restrained accent.
+description: Quiet minimalist instrument for expert, recurrent players — board-first, low-fatigue, stable geometry, action-free play-time chrome, endgame-only configuration, one restrained accent.
 colors:
   page: "#eef0f3"
   surface: "#ffffff"
@@ -41,11 +41,10 @@ typography:
     fontFamily: "system-ui, -apple-system, \"Segoe UI\", Roboto, \"Helvetica Neue\", Arial, sans-serif"
     fontSize: "0.7rem"
     fontWeight: 600
-  help:
+  share-status:
     fontFamily: "system-ui, -apple-system, \"Segoe UI\", Roboto, \"Helvetica Neue\", Arial, sans-serif"
-    fontSize: "0.85rem"
-    fontWeight: 400
-    lineHeight: 1.45
+    fontSize: "0.8rem"
+    fontWeight: 500
   label:
     fontFamily: "system-ui, -apple-system, \"Segoe UI\", Roboto, \"Helvetica Neue\", Arial, sans-serif"
     fontSize: "0.95rem"
@@ -88,17 +87,28 @@ components:
     padding: "var(--space-1) 0"
     height: "48px"
   notes-toggle:
-    backgroundColor: "{colors.surface}"
-    textColor: "{colors.accent}"
+    backgroundColor: "transparent"
+    textColor: "{colors.ink-muted}"
     rounded: "{rounded.sm}"
     padding: "var(--space-1) var(--space-2)"
     height: "48px"
   notes-toggle-active:
-    backgroundColor: "{colors.accent}"
-    textColor: "#ffffff"
+    backgroundColor: "{colors.accent-tint}"
+    textColor: "{colors.accent-deep}"
     rounded: "{rounded.sm}"
     padding: "var(--space-1) var(--space-2)"
     height: "48px"
+  endgame-card:
+    backgroundColor: "{colors.surface}"
+    borderColor: "{colors.line-strong}"
+    border: "1px"
+    rounded: "{rounded.lg}"
+    padding: "var(--space-4)"
+  share-button:
+    backgroundColor: "transparent"
+    textColor: "{colors.ink-muted}"
+    rounded: "{rounded.sm}"
+    height: "44px"
   cell:
     backgroundColor: "{colors.surface}"
     textColor: "{colors.ink}"
@@ -115,27 +125,29 @@ components:
 
 # Design System: Sudoku (quiet instrument)
 
-**Status: this document records the resulting system after the 12-pass redesign.** The pre-redesign baseline is preserved in git history (pass 2 commit `558d960`).
+**Status: this document records the resulting system after the 12-pass redesign, extended by the expert-oriented chrome simplification (how-to-play removed, configuration moved into the end-of-game flow, endgame overlay, quiet notes, Medium default + remembered difficulty, endgame sharing).** The pre-redesign baseline is preserved in git history (pass 2 commit `558d960`).
 
 ## Overview
 
 **Creative North Star: "The Quiet Instrument"**
 
-A quiet, low-fatigue instrument for someone who plays Sudoku daily. The board is the page's dominant object and starts at y=103 on a 390px phone; everything else is compact, muted chrome that never competes with play. One restrained blue accent (#38648f) carries only actions and selection; surfaces are muted neutrals; there are no external fonts, no images, no shadows, no transitions, and no ornament. Geometry is stable by contract: opening any disclosure or dialog moves nothing (the difficulty picker renders as an anchored overlay; the help panel is an absolute popover; the status line reserves its height). Instructions are compressed to 189 characters behind a "How to play" disclosure — a recurrent player is never re-tutored.
+A quiet, low-fatigue instrument for someone who plays Sudoku daily. The board is the page's dominant object and starts at y=47 on a 390px phone; everything else is compact, muted chrome that never competes with play. One restrained blue accent (#38648f) carries only actions and selection; surfaces are muted neutrals; there are no external fonts, no images, no shadows, no transitions, and no ornament. Geometry is stable by contract: opening any dialog moves nothing (the difficulty picker and the loss overlay render as floating layers; the status line reserves its height).
+
+The product is oriented to expert players: there is no help, rules or onboarding surface anywhere. The play-time chrome is nothing but the instruments of play — mistakes, timer, the pad, and one passive difficulty word. Configuration is modal to the new-game flow, which begins only where a game has just ended: a loss opens a floating decision surface (restart the same puzzle / start a new game), a win keeps a subdued inline surface with the same path. Both endgame surfaces also carry quiet sharing (result, app). Nothing actionable exists during active play.
 
 ## Colors
 
 A restrained neutral system, muted surfaces, one accent for actions and selection, semantic red/green strictly for error/success.
 
 ### Primary
-- **Accent** (#38648f): New game and Restart fills, active Notes toggle, selected-cell ring, same-value tint edge, current-difficulty mark, help summary text, focus-visible outlines. White on it: 6.2:1.
+- **Accent** (#38648f): endgame primary action fills (Restart, win-surface New game), selected-cell ring, same-value tint edge, current-difficulty mark, focus-visible outlines. White on it: 6.2:1.
 - **Accent Deep** (#2f5a85): hover/focus fill of primary buttons (pointer only).
 - **Accent Tint** (#d9e3f0): selected-cell background.
 
 ### Neutral
 - **Page** (#eef0f3): page background.
 - **Surface** (#ffffff): cells, buttons, pickers, pad.
-- **Ink** (#1f2937): primary text, given digits (14.7:1). **Ink Muted** (#5a6472): status copy, pad counts, erase glyph (6.0:1).
+- **Ink** (#1f2937): primary text, given digits (14.7:1). **Ink Muted** (#5a6472): status copy, pad counts, erase glyph, the demoted notes control, share affordances, share-status copy (6.0:1).
 - **Line** (#d3d8de): 1px cell separators (decorative). **Line Strong** (#4a5462): 2px board border and 3×3 block separators (7.68:1).
 - **Hover Tint** (#e8eef6): pointer-only hover fill for buttons and cells.
 - **Peer Tint** (#eef2f7): row/column/box peers of the selected cell.
@@ -155,24 +167,24 @@ A restrained neutral system, muted surfaces, one accent for actions and selectio
 
 ### Hierarchy (fixed rem scale, no fluid clamps)
 - **Wordmark** (600, 1.25rem): "Sudoku" — 23px tall, quiet.
-- **Labels** (600, 0.95rem): status message, difficulty options, notes toggle.
+- **Labels** (600, 0.95rem): status message, difficulty options, loss card title.
 - **Status band** (600, 0.9rem): mistakes counter, timer.
-- **Help** (400, 0.85rem, 1.45 line-height): the disclosure panel copy, ink-muted.
-- **Body/labels** (400–600, 0.7–1rem): status band copy, controls, help text, pad labels.
+- **Passive difficulty word** (500, 0.8rem, ink-muted): the only configuration echo during play.
+- **Body/labels** (400–600, 0.7–1rem): status band copy, controls, pad labels, share-status copy.
 - **Cell digits** (fixed 1.75rem; entries 600, givens 700): weight alone distinguishes given from entry.
-- **Notes** (600, 0.7rem = 11.2px): pencil marks filling the full cell box in a 3×3 grid.
+- **Notes pencil marks** (600, 0.7rem = 11.2px) fill the full cell box in a 3×3 grid; the **notes control** is deliberately quieter still (500, 0.8rem).
 - **Status/timer** (600, 0.9rem; timer `tabular-nums`): mistakes, timer, messages; reserved-height message line.
 
 ## Layout
 
-Board-first single column. Zones top→bottom: status band (wordmark left, mistakes + timer right) → controls row (New game, difficulty label, How to play, anchored difficulty picker) → the board → reserved status line → number pad (3×3 digits, erase, notes toggle) → restart (appears only at game over, moves nothing).
+Board-first single column. Zones top→bottom: status band (wordmark left; passive difficulty word, mistakes + timer right) → the board → reserved status line → win surface (hidden until solved; inline, subdued) → number pad (3×3 digits, erase, demoted notes control). Two floating layers exist only at endgame: the loss overlay (fixed, translucent page-tint backdrop, centered card, board visible behind) and the difficulty picker card (fixed, centered, opened only from an endgame New game action). During active play no overlay, no picker, no extra row exists at all.
 
-Measured geometry (headless Chromium):
-- Mobile 390×844: scrollHeight exactly 844 (no scroll). Board 366×366 at y=103 (94% of content width, first interactive surface). Message y=477, pad y=507.8 (all four rows in view), restart y=735.8. Baseline comparison: board previously at y=299.4 with 295px of chrome above.
-- Desktop 1440×900: scrollHeight exactly 900. Board 480×480 at y=103; everything on one screen (baseline: 1122 scrollHeight, status offscreen).
-- Stable geometry: opening the picker or help overlay leaves every other element's position byte-identical; game over reveals restart in reserved space.
+Measured geometry (headless Chromium, `test-offline.js`):
+- Mobile 390×844: scrollHeight exactly 844 (no scroll). Status band is one line (header bottom y=35), board 366×366 at y=47 — the board's top edge moved up from the redesign's y=103 because the play-time controls row no longer exists. Pad bottom y=668; the whole input cluster sits well inside the first screen.
+- Desktop 1440×900: scrollHeight exactly 900. Board 480×480 at y=47; pad bottom y=782; everything on one screen.
+- Stable geometry: during play nothing ever reflows. The loss overlay and picker are floating layers that move nothing. The one insertion in flow is the win surface, which appears between the status line and the pad when the game is solved — the pad (inert by then) yields exactly one row; the board and everything above it never move (measured: board top y=47 in both states, one screen). Toggling notes changes no geometry (measured byte-identical rect before/after).
 - Safe areas: body padding uses `max(env(safe-area-inset-*), spacing)`; `viewport-fit=cover`; compact mode under 700px viewport height (44px pad/notes, tighter gaps).
-- Overlays: difficulty picker and help panel are absolutely positioned inside `.controls-row` (`position: relative`), z-index 5, never modal, never reflow.
+- Overlays: loss overlay `position: fixed`, z-index 20, non-modal (never a focus trap); picker `position: fixed`, z-index 30, centered card, Escape/outside-click dismiss with focus returned to its trigger.
 
 ## Elevation & Depth
 
@@ -181,38 +193,46 @@ Flat by contract: zero shadows, zero glows. Depth is expressed only by tonal sep
 ## Shapes
 
 - Radius 6px: buttons, cells' containers (the board frame), pad buttons, notes toggle.
-- Radius 8px: the two overlay panels (difficulty picker, help panel).
+- Radius 8px: the floating endgame layers (difficulty picker card, loss overlay card).
 - The board frame: 2px line-strong border; 3×3 block separators 2px, inner cell lines 1px.
 
 ## Components
 
 **Cell** — 1:1 button, surface background, entry digits ink 600 / givens ink 700. States (all AA-verified): selected #d9e3f0 + inset 2px accent ring; peers #eef2f7; same-value #ccd9e8; conflict #f6e3df; wrong entry #b3261e on #f8ebea (error owns the background over conflict); notes render as a full-cell 3×3 grid at 11.2px; focus-visible 2px #1f5c96 outline (offset −2px); disabled at game over (board dims to 0.72 via opacity only on loss); forced-colors mode swaps the selection ring for a `SelectedItem` outline.
 
-**Number pad** — 3-column grid, 8px gaps, keypad order 1-9 top-left. Erase spans two columns ("Erase", labeled); notes toggle fills the final slot, styled as a pad button with an inverted active state. Every button ≥48px. Hover tints are pointer-gated (`@media (hover:hover)`); focus-visible is never gated.
+**Number pad** — 3-column grid, 8px gaps, keypad order 1-9 top-left. Erase spans two columns ("Erase", labeled); the notes control fills the final slot, demoted to a quiet secondary: borderless, transparent, muted ink, 0.8rem — visually clearly below the digit keys while keeping the same 48px target and the same slot. Its state is a constant word label ("Notes") plus `aria-pressed` plus a quiet tint (accent-deep on accent-tint when on); toggling changes no geometry. Every button ≥48px. Hover tints are pointer-gated (`@media (hover:hover)`); focus-visible is never gated (the notes control gets a real outline since it has no fill).
 
-**Primary button** (New game, Restart) — 44px min-height, white on accent, radius 6, hover/focus accent-deep (pointer only).
+**Primary button** (loss-overlay Restart, win-surface New game) — 44px min-height, white on accent, radius 6, hover/focus accent-deep (pointer only). The loss overlay's New game is the outline variant (accent border on surface) so restart reads as the nearest continuation.
 
-**Difficulty picker** — anchored overlay under New game: `role="dialog"` + `aria-labelledby`, title "Difficulty", four 44px options with `aria-current` on the active one, Cancel; Escape and outside-click dismiss without moving anything.
+**Endgame surfaces** — the only place configuration and sharing live.
+- **Loss overlay** (`#loss-overlay`): fixed full-viewport layer over a translucent page-tint backdrop (rgba(238,240,243,0.84)) — the board stays visible behind it. Centered bordered card: error-ink title "Game over", muted "3 of 3 mistakes.", a two-column action row (Restart this puzzle / New game), and quiet share affordances. `role="dialog"` + `aria-labelledby`, non-modal (never a focus trap); focus moves into the card when the game ends. It appears exactly on loss — never on load, never after a new game begins.
+- **Win surface** (`#win-surface`): deliberately subdued — no overlay. The inline message line reads "Puzzle solved." and the surface is a small centered row (New game, Share result, Share app) that appears inline between the status line and the pad when the board is solved — it sits next to the win notice (never below the fold, even on short viewports) and pushes only the now-inert pad down by its own one row height, so a finished puzzle always has a reachable next-game path.
+- **Sharing** (both surfaces): "Share result" (difficulty, outcome, time as one compact text) and "Share app" (the app URL). Web Share API where available (user cancellation is not a failure), clipboard fallback otherwise — both work offline; if neither is available the tap resolves to a reserved-height status line ("Copied to clipboard." / "Sharing unavailable.") — never an error, never a dead button. No share affordance exists during active play.
 
-**Status band** — wordmark left; "Mistakes n/3" (turns error-red with "— one left" at 2/3) and tabular-nums timer right; `aria-live` message line under the board reserves its height.
+**Difficulty picker** — a centered card opened only from an endgame surface's New game action: `role="dialog"` + `aria-labelledby`, title "New game", four 44px options with `aria-current` on the remembered difficulty, Cancel. Escape and outside-click dismiss and return focus to the triggering surface. First-time players default to Medium; the difficulty chosen for a new game is remembered in `localStorage` (`sudoku.difficulty`) and preselected the next time — storage failures (private mode, disabled storage, corrupted values) degrade silently to Medium.
 
-**Help disclosure** — `<details>` summary "How to play", absolute panel, 189 characters covering digits, arrows, erase keys, the 3-mistake rule, and notes mode.
+**Status band** — wordmark left; passive difficulty word, "Mistakes n/3" (turns error-red with "— one left" at 2/3) and tabular-nums timer right; `aria-live` message line under the board reserves its height and carries only the subdued win notice (the loss outcome lives in the overlay).
 
 ## Do's and Don'ts
 
 ### Do
 - **Do** keep the board the first interactive surface and the dominant object at every viewport.
 - **Do** keep all chrome compact and quiet: no element above the board may exceed one line.
-- **Do** keep geometry stable: overlays never reflow; every state change happens in reserved space.
+- **Do** keep play-time chrome free of actions: during a game the only controls are the instruments of play (pad, notes, board) — never new-game, difficulty or share affordances.
+- **Do** begin every new game from an endgame surface; keep the difficulty picker reachable from both win and loss.
+- **Do** keep geometry stable: overlays never reflow; during play every state change happens in reserved space. The one in-flow insertion is the win surface at endgame, which yields the (inert) pad by a single row and never moves the board.
 - **Do** keep one accent for actions and selection only; red/green are semantics.
 - **Do** keep touch targets ≥44px (pad/notes ≥48px) and focus-visible outlines everywhere.
 - **Do** gate all hover styles behind `@media (hover:hover)`; never gate focus.
 - **Do** use the fixed rem scale — no fluid clamps on text.
 - **Do** preserve tabular numerals on the timer and weight-only given/entry distinction.
+- **Do** keep the app fully offline-capable: every runtime asset is precached by the service worker; no code path may require network.
 
 ### Don't
 - **Don't** add transitions, animations, shadows, glows, or any motion.
 - **Don't** add external fonts, images, or network-loaded assets.
+- **Don't** reintroduce help, rules or onboarding content in any form.
 - **Don't** put instructional text above the board.
-- **Don't** introduce dark mode, persistence, undo/redo, auto-notes, hints, or statistics.
+- **Don't** introduce dark mode, game-state persistence, undo/redo, auto-notes, hints, or statistics (the remembered difficulty preference is the one deliberate exception).
 - **Don't** let any state change move the board or the number pad.
+- **Don't** use overlays for anything but the loss endgame (and the picker it opens); wins stay inline and subdued.

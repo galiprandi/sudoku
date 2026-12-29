@@ -57,7 +57,7 @@ Confirmed constraints:
 2. **Recurrent-user efficiency over newcomer explanation** when they conflict — but never over accessibility.
 3. **Quiet by default.** Low visual fatigue beats visual stimulation; one restrained accent, muted surfaces, no decoration for decoration's sake.
 4. **Stable geometry.** Controls live in fixed places; state changes state, not layout.
-5. **Understandable without being taught.** A newcomer may need a moment or the help disclosure, but never needs to guess what a control does.
+5. **Understandable without being taught.** A newcomer may need a moment, but never needs to guess what a control does. (The on-screen help disclosure was removed by the expert-oriented chrome simplification; the product deliberately ships no help/rules surface.)
 
 ## Accessibility & Inclusion
 

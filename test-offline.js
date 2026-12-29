@@ -1,0 +1,673 @@
+"use strict";
+
+// Offline + endgame end-to-end evidence for the expert-oriented chrome
+// simplification.
+//
+// This script is NOT run by validate.sh (it needs a Chromium binary, which
+// CI does not guarantee). It is the mechanically reproducible evidence for
+// the pitch's offline-guarantee and endgame-behavior done criteria:
+//
+//   node test-offline.js [--chromium /path/to/chromium]
+//
+// What it proves, by driving a real headless Chromium through the Chrome
+// DevTools Protocol with real DOM clicks and keyboard events:
+//   1. First load: Medium default, no how-to-play surface anywhere, no
+//      actionable new-game/difficulty/share control during active play, no
+//      endgame overlay on load, and a corrupted stored difficulty degrades
+//      silently to the Medium default.
+//   2. Real play to a LOSS through real clicks: the floating overlay
+//      appears with both restart-same-puzzle and new-game actions; the
+//      inline message stays empty (no inline endgame text).
+//   3. Restart works from the overlay; a second loss reaches the picker,
+//      which preselects the remembered difficulty; choosing one starts a
+//      new game and persists it in localStorage.
+//   4. OFFLINE (server killed + network emulated offline): reload, full
+//      gameplay, keyboard entry, loss overlay, sharing, win surface, and a
+//      complete solve all work with zero network and no JS exceptions.
+//   5. One-screen board-first layout at 390x844 and 1440x900, including
+//      the win state (the board never moves; the endgame row fits the
+//      first screen).
+//
+// Node-only, no npm dependencies (CDP over the built-in WebSocket global,
+// so it needs Node 21+ — one reason it is not wired into validate.sh,
+// whose CI runs Node 20).
+//
+// Chromium needs a writable scratch directory for its user-data-dir and the
+// run writes PNG evidence screenshots. Both default to the OS temp dir;
+// point EVIDENCE_TMP elsewhere when /tmp is small (e.g. a tmpfs):
+//
+//   EVIDENCE_TMP=./.evidence-tmp node test-offline.js
+
+const fs = require("fs");
+const os = require("os");
+const path = require("path");
+const http = require("http");
+const { spawn } = require("child_process");
+
+const ROOT = __dirname;
+const TMP_ROOT = process.env.EVIDENCE_TMP
+    ? path.resolve(process.env.EVIDENCE_TMP)
+    : os.tmpdir();
+const SHOT_DIR = path.join(TMP_ROOT, "sudoku-offline-evidence");
+
+const MIME = {
+    ".html": "text/html; charset=utf-8",
+    ".js": "application/javascript; charset=utf-8",
+    ".css": "text/css; charset=utf-8",
+    ".json": "application/json; charset=utf-8",
+    ".png": "image/png",
+    ".svg": "image/svg+xml"
+};
+
+function startServer() {
+    return new Promise((resolve, reject) => {
+        const server = http.createServer((request, response) => {
+            const urlPath = decodeURIComponent(new URL(request.url, "http://127.0.0.1").pathname);
+            const relative = urlPath === "/" ? "/index.html" : urlPath;
+            const filePath = path.join(ROOT, relative);
+            if (!filePath.startsWith(ROOT) || !fs.existsSync(filePath) || !fs.statSync(filePath).isFile()) {
+                response.writeHead(404);
+                response.end("not found");
+                return;
+            }
+            response.writeHead(200, { "Content-Type": MIME[path.extname(filePath)] || "application/octet-stream" });
+            response.end(fs.readFileSync(filePath));
+        });
+        server.on("error", reject);
+        server.listen(0, "127.0.0.1", () => resolve({ server, port: server.address().port }));
+    });
+}
+
+function launchChromium(binary) {
+    return new Promise((resolve, reject) => {
+        const userDataDir = fs.mkdtempSync(path.join(TMP_ROOT, "sudoku-profile-"));
+        const proc = spawn(binary, [
+            "--headless=new",
+            "--disable-gpu",
+            "--no-sandbox",
+            "--disable-dev-shm-usage",
+            `--user-data-dir=${userDataDir}`,
+            "--remote-debugging-port=0",
+            "about:blank"
+        ], { stdio: ["ignore", "ignore", "pipe"] });
+
+        let buffer = "";
+        const failTimer = setTimeout(() => reject(new Error("chromium did not expose a DevTools endpoint")), 30000);
+        proc.stderr.on("data", (chunk) => {
+            buffer += chunk.toString();
+            const match = buffer.match(/ws:\/\/\S+/);
+            if (match) {
+                clearTimeout(failTimer);
+                resolve({ proc, endpoint: match[0], userDataDir });
+            }
+        });
+        proc.on("exit", () => reject(new Error(`chromium exited early: ${buffer}`)));
+    });
+}
+
+function connectCdp(endpoint) {
+    return new Promise((resolve, reject) => {
+        const ws = new WebSocket(endpoint);
+        const pending = new Map();
+        const eventWaiters = [];
+        let nextId = 1;
+
+        ws.onopen = () => resolve({
+            send(method, params = {}, sessionId) {
+                const id = nextId++;
+                return new Promise((res, rej) => {
+                    pending.set(id, { res, rej });
+                    const message = { id, method, params };
+                    if (sessionId) {
+                        message.sessionId = sessionId;
+                    }
+                    ws.send(JSON.stringify(message));
+                    setTimeout(() => {
+                        if (pending.has(id)) {
+                            pending.delete(id);
+                            rej(new Error(`CDP timeout: ${method}`));
+                        }
+                    }, 20000);
+                });
+            },
+            waitEvent(method, sessionId, match = () => true) {
+                return new Promise((res) => {
+                    eventWaiters.push({ method, sessionId, match, res });
+                });
+            },
+            close() {
+                ws.close();
+            }
+        });
+
+        ws.onerror = () => reject(new Error("DevTools websocket failed"));
+        ws.onmessage = (frame) => {
+            const message = JSON.parse(frame.data.toString());
+            if (message.id && pending.has(message.id)) {
+                const waiter = pending.get(message.id);
+                pending.delete(message.id);
+                if (message.error) {
+                    waiter.rej(new Error(`CDP error in ${message.method || "command"}: ${message.error.message}`));
+                } else {
+                    waiter.res(message.result || {});
+                }
+                return;
+            }
+            for (let index = eventWaiters.length - 1; index >= 0; index -= 1) {
+                const waiter = eventWaiters[index];
+                if (waiter.method === message.method && (!message.sessionId || !waiter.sessionId || waiter.sessionId === message.sessionId) && waiter.match(message.params || {})) {
+                    eventWaiters.splice(index, 1);
+                    waiter.res(message.params || {});
+                }
+            }
+        };
+    });
+}
+
+// ---- Test harness ----------------------------------------------------------
+
+const results = [];
+function check(name, condition, detail = "") {
+    const ok = Boolean(condition);
+    results.push({ name, ok, detail });
+    console.log(`${ok ? "PASS" : "FAIL"}  ${name}${ok ? "" : `  →  ${detail}`}`);
+    return ok;
+}
+
+async function evaluate(cdp, sessionId, expression, awaitPromise = false) {
+    const response = await cdp.send("Runtime.evaluate", {
+        expression,
+        returnByValue: true,
+        awaitPromise
+    }, sessionId);
+    if (response.exceptionDetails) {
+        throw new Error(`page evaluation threw: ${expression}\n${JSON.stringify(response.exceptionDetails)}`);
+    }
+    return response.result.value;
+}
+
+async function waitFor(cdp, sessionId, description, expression, attempts = 100, delayMs = 100) {
+    for (let attempt = 0; attempt < attempts; attempt += 1) {
+        if (await evaluate(cdp, sessionId, expression)) {
+            return;
+        }
+        await new Promise((resolve) => setTimeout(resolve, delayMs));
+    }
+    throw new Error(`timed out waiting for: ${description}`);
+}
+
+async function navigate(cdp, sessionId, url) {
+    const loaded = cdp.waitEvent("Page.loadEventFired", sessionId);
+    await cdp.send("Page.navigate", { url }, sessionId);
+    await loaded;
+}
+
+// Page-side helpers run inside the browser ------------------------------------------------
+
+const PAGE_HELPERS = `
+(() => {
+    const $ = (id) => document.getElementById(id);
+    const visible = (el) => !!el && !el.hidden && el.offsetParent !== null;
+    const text = (id) => $(id).textContent.trim();
+    const click = (el) => el.click();
+    const board = () => $("board");
+    const cells = () => Array.from(document.querySelectorAll(".cell"));
+    const emptyCells = () => cells().filter((cell) => /empty/.test(cell.getAttribute("aria-label") || ""));
+    const padDigit = (digit) => document.querySelector('.pad-button[data-digit="' + digit + '"]');
+    const mistakeCount = () => Number((text("mistake-counter").match(/Mistakes ([0-9])[ /]/) || [0, 0])[1]);
+    return { $, visible, text, click, board, cells, emptyCells, padDigit, mistakeCount };
+})()
+`;
+
+// One page-side function string per action keeps evaluate payloads readable.
+function playWrongEntry(digit) {
+    return `(() => {
+        const helpers = ${PAGE_HELPERS};
+        const cell = helpers.emptyCells()[0] || helpers.cells().find((c) => /entry/.test(c.getAttribute("aria-label") || ""));
+        if (!cell) return "no-cell";
+        cell.click();
+        const pad = helpers.padDigit(${digit});
+        if (!pad || pad.disabled) return "pad-disabled";
+        pad.click();
+        return helpers.mistakeCount();
+    })()`;
+}
+
+function typeKey(key) {
+    return `(() => {
+        document.getElementById("board").dispatchEvent(new KeyboardEvent("keydown", { key: "${key}", bubbles: true }));
+        return true;
+    })()`;
+}
+
+// ---- Main ------------------------------------------------------------------
+
+async function main() {
+    fs.mkdirSync(SHOT_DIR, { recursive: true });
+    const chromiumBinary = process.argv.includes("--chromium")
+        ? process.argv[process.argv.indexOf("--chromium") + 1]
+        : (process.env.CHROMIUM_PATH || "chromium");
+
+    const { server, port } = await startServer();
+    const origin = `http://127.0.0.1:${port}`;
+    const chrome = await launchChromium(chromiumBinary);
+    const cdp = await connectCdp(chrome.endpoint);
+
+    const exceptions = [];
+    const consoleErrors = [];
+    const { targetId } = await cdp.send("Target.createTarget", { url: "about:blank" });
+    const { sessionId } = await cdp.send("Target.attachToTarget", { targetId, flatten: true });
+    await cdp.send("Page.enable", {}, sessionId);
+    await cdp.send("Runtime.enable", {}, sessionId);
+    await cdp.send("Network.enable", {}, sessionId);
+    await cdp.send("Emulation.setDeviceMetricsOverride", {
+        width: 390, height: 844, deviceScaleFactor: 2, mobile: true
+    }, sessionId);
+
+    // Collect page errors continuously for the whole run.
+    const collect = (method, handler) => {
+        const listen = () => cdp.waitEvent(method, sessionId).then((params) => { handler(params); listen(); });
+        listen();
+    };
+    collect("Runtime.exceptionThrown", (params) => exceptions.push(params.exceptionDetails));
+    collect("Runtime.consoleAPICalled", (params) => {
+        if (params.type === "error") {
+            consoleErrors.push(params.args.map((arg) => arg.value).join(" "));
+        }
+    });
+
+    async function shot(name) {
+        const { data } = await cdp.send("Page.captureScreenshot", { format: "png" }, sessionId);
+        fs.writeFileSync(path.join(SHOT_DIR, name), Buffer.from(data, "base64"));
+        console.log(`      (screenshot: ${path.join(SHOT_DIR, name)})`);
+    }
+
+    try {
+        // -- Phase 1: first online load --------------------------------------
+        console.log("\n== Phase 1: first online load (fresh profile) ==");
+        await navigate(cdp, sessionId, `${origin}/`);
+        await waitFor(cdp, sessionId, "board built", `document.querySelectorAll(".cell").length === 81`);
+        await waitFor(cdp, sessionId, "service worker controlling", `(async () => { await navigator.serviceWorker.ready; return !!navigator.serviceWorker.controller; })()`, 100, 150);
+        await evaluate(cdp, sessionId, `(async () => { const names = await caches.keys(); return names; })()`, true);
+
+        check("no how-to-play surface in the DOM",
+            await evaluate(cdp, sessionId, `document.querySelector(".help, details") === null && !/how to play/i.test(document.body.textContent)`));
+        check("first visit defaults to Medium",
+            await evaluate(cdp, sessionId, `document.getElementById("difficulty-label").textContent.trim()`) === "Medium");
+        check("first visit records the Medium starting preference",
+            await evaluate(cdp, sessionId, `window.localStorage.getItem("sudoku.difficulty")`) === "medium");
+        check("loss overlay hidden on load",
+            await evaluate(cdp, sessionId, `document.getElementById("loss-overlay").hidden`) === true);
+        check("win surface hidden on load",
+            await evaluate(cdp, sessionId, `document.getElementById("win-surface").hidden`) === true);
+        check("difficulty picker hidden on load",
+            await evaluate(cdp, sessionId, `document.getElementById("difficulty-picker").hidden`) === true);
+        check("no actionable new-game control during active play",
+            await evaluate(cdp, sessionId, `document.getElementById("new-game-button").offsetParent === null && document.getElementById("win-new-game-button").offsetParent === null`) === true);
+        check("no share affordance during active play",
+            await evaluate(cdp, sessionId, `["loss-share-result","loss-share-app","win-share-result","win-share-app"].every((id) => document.getElementById(id).offsetParent === null)`) === true);
+        check("difficulty label is passive text (not a control)",
+            await evaluate(cdp, sessionId, `(() => { const el = document.getElementById("difficulty-label"); return el.tagName === "SPAN" && el.querySelector("button") === null; })()`) === true);
+
+        const mobileLayout = await evaluate(cdp, sessionId, `(() => {
+            const board = document.getElementById("board").getBoundingClientRect();
+            const pad = document.getElementById("number-pad").getBoundingClientRect();
+            const header = document.querySelector(".app-header").getBoundingClientRect();
+            return JSON.stringify({
+                scrollHeight: document.documentElement.scrollHeight,
+                viewport: window.innerHeight,
+                headerBottom: header.bottom,
+                boardTop: Math.round(board.top),
+                boardSize: Math.round(board.width) + "x" + Math.round(board.height),
+                padBottom: Math.round(pad.bottom)
+            });
+        })()`);
+        const layout1 = JSON.parse(mobileLayout);
+        console.log(`      (mobile layout: ${mobileLayout})`);
+        check("mobile 390x844: one screen, no scroll", layout1.scrollHeight === 844, JSON.stringify(layout1));
+        check("mobile: board is the first interactive surface below one status line",
+            layout1.boardTop < 140 && layout1.headerBottom < layout1.boardTop, JSON.stringify(layout1));
+        check("mobile: whole pad fits the first screen", layout1.padBottom <= 844, JSON.stringify(layout1));
+        await shot("01-first-load-mobile.png");
+
+        // Corrupted stored preferences must degrade silently to the Medium
+        // default (never an error, never a broken game).
+        await evaluate(cdp, sessionId, `window.localStorage.setItem("sudoku.difficulty", "not-a-difficulty")`);
+        await navigate(cdp, sessionId, `${origin}/`);
+        await waitFor(cdp, sessionId, "board rebuilt after corrupted storage", `document.querySelectorAll(".cell").length === 81`);
+        check("corrupted stored difficulty degrades gracefully to Medium",
+            await evaluate(cdp, sessionId, `document.getElementById("difficulty-label").textContent.trim()`) === "Medium"
+            && exceptions.length === 0);
+
+        // -- Phase 2: real play into a LOSS ----------------------------------
+        console.log("\n== Phase 2: play to a loss (real clicks) ==");
+        let guard = 0;
+        while (guard < 40) {
+            guard += 1;
+            let result = await evaluate(cdp, sessionId, playWrongEntry(1));
+            if (result === "pad-disabled" || result === "no-cell") {
+                result = await evaluate(cdp, sessionId, playWrongEntry(2));
+            }
+            if (result === "pad-disabled" || result === "no-cell") {
+                result = await evaluate(cdp, sessionId, playWrongEntry(3));
+            }
+            if (typeof result === "number" && result >= 3) {
+                break;
+            }
+        }
+        check("three wrong entries end the game",
+            await evaluate(cdp, sessionId, `Number((document.getElementById("mistake-counter").textContent.match(/Mistakes (\\d)\\//) || [])[1])`) === 3);
+        check("loss shows the floating overlay",
+            await evaluate(cdp, sessionId, `document.getElementById("loss-overlay").hidden`) === false);
+        check("loss overlay offers restart-same-puzzle",
+            await evaluate(cdp, sessionId, `document.getElementById("restart-button").offsetParent !== null`) === true);
+        check("loss overlay offers start-new-game",
+            await evaluate(cdp, sessionId, `document.getElementById("new-game-button").offsetParent !== null`) === true);
+        check("loss overlay is a non-modal, labelled dialog",
+            await evaluate(cdp, sessionId, `(() => { const el = document.getElementById("loss-overlay"); return el.getAttribute("role") === "dialog" && el.getAttribute("aria-labelledby") === "loss-title"; })()`) === true);
+        check("board stays visible behind the overlay",
+            await evaluate(cdp, sessionId, `(() => { const b = document.getElementById("board").getBoundingClientRect(); return b.width > 300 && b.top >= 0; })()`) === true);
+        check("loss outcome is not communicated inline below the pad",
+            await evaluate(cdp, sessionId, `document.getElementById("message").textContent.trim()`) === "");
+        const overlayStyle = JSON.parse(await evaluate(cdp, sessionId, `(() => {
+            const el = document.getElementById("loss-overlay");
+            const s = getComputedStyle(el);
+            const card = document.querySelector(".loss-card").getBoundingClientRect();
+            return JSON.stringify({
+                position: s.position,
+                background: s.backgroundColor,
+                zIndex: s.zIndex,
+                cardWidth: Math.round(card.width),
+                cardTop: Math.round(card.top),
+                cardBottom: Math.round(card.bottom)
+            });
+        })()`));
+        check("loss surface is floating (fixed, translucent backdrop, in-viewport card)",
+            overlayStyle.position === "fixed" && overlayStyle.background.startsWith("rgba(238, 240, 243")
+            && Number(overlayStyle.zIndex) >= 10 && overlayStyle.cardTop >= 0 && overlayStyle.cardBottom <= 844
+            && overlayStyle.cardWidth <= 390,
+            JSON.stringify(overlayStyle));
+        check("focus lands inside the overlay (keyboard path)",
+            await evaluate(cdp, sessionId, `document.getElementById("loss-overlay").contains(document.activeElement)`) === true);
+        await shot("02-loss-overlay.png");
+
+        // Restart the same puzzle from the overlay.
+        await evaluate(cdp, sessionId, `document.getElementById("restart-button").click()`);
+        check("restart from overlay clears the loss",
+            await evaluate(cdp, sessionId, `document.getElementById("loss-overlay").hidden && document.getElementById("mistake-counter").textContent.trim() === "Mistakes 0/3" && document.getElementById("solve-timer").textContent.trim() === "00:00"`) === true);
+        check("overlay does not reappear spuriously after restart",
+            await evaluate(cdp, sessionId, `document.getElementById("loss-overlay").hidden`) === true);
+
+        // Lose again, then reach the picker through the new-game action.
+        guard = 0;
+        while (guard < 40) {
+            guard += 1;
+            let result = await evaluate(cdp, sessionId, playWrongEntry(1));
+            if (result === "pad-disabled" || result === "no-cell") {
+                result = await evaluate(cdp, sessionId, playWrongEntry(2));
+            }
+            if (typeof result === "number" && result >= 3) {
+                break;
+            }
+        }
+        check("second loss reopens the overlay",
+            await evaluate(cdp, sessionId, `document.getElementById("loss-overlay").hidden`) === false);
+        await evaluate(cdp, sessionId, `document.getElementById("new-game-button").click()`);
+        check("new-game action opens the difficulty picker",
+            await evaluate(cdp, sessionId, `document.getElementById("difficulty-picker").hidden`) === false);
+        check("picker preselects the remembered difficulty (Medium)",
+            await evaluate(cdp, sessionId, `document.querySelector('.difficulty-option[data-difficulty="medium"]').getAttribute("aria-current")`) === "true");
+        await shot("03-picker-from-loss.png");
+
+        // Keyboard dismissal: Escape closes the picker and hands focus back.
+        await evaluate(cdp, sessionId, `document.getElementById("difficulty-picker").dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }))`);
+        check("picker: Escape dismisses and returns focus to the triggering action",
+            await evaluate(cdp, sessionId, `document.getElementById("difficulty-picker").hidden && document.activeElement === document.getElementById("new-game-button")`) === true);
+        // Outside-click dismissal: the endgame surface underneath survives.
+        await evaluate(cdp, sessionId, `document.getElementById("new-game-button").click()`);
+        check("picker reopens from the endgame action",
+            await evaluate(cdp, sessionId, `document.getElementById("difficulty-picker").hidden`) === false);
+        await evaluate(cdp, sessionId, `document.getElementById("loss-overlay").click()`);
+        check("picker: outside click dismisses; the loss overlay stays",
+            await evaluate(cdp, sessionId, `document.getElementById("difficulty-picker").hidden && !document.getElementById("loss-overlay").hidden`) === true);
+        await evaluate(cdp, sessionId, `document.getElementById("new-game-button").click()`);
+        await evaluate(cdp, sessionId, `document.querySelector('.difficulty-option[data-difficulty="hard"]').click()`);
+        check("choosing Hard starts a fresh game and hides all endgame surfaces",
+            await evaluate(cdp, sessionId, `document.getElementById("difficulty-picker").hidden && document.getElementById("loss-overlay").hidden && document.getElementById("win-surface").hidden && document.getElementById("difficulty-label").textContent.trim() === "Hard" && document.getElementById("mistake-counter").textContent.trim() === "Mistakes 0/3"`) === true);
+        check("chosen difficulty persisted to localStorage",
+            await evaluate(cdp, sessionId, `window.localStorage.getItem("sudoku.difficulty")`) === "hard");
+
+        // Keyboard entry path (real keydown on the board).
+        await evaluate(cdp, sessionId, `document.querySelectorAll(".cell")[0].click()`);
+        const firstCellWasEmpty = await evaluate(cdp, sessionId, `/empty/.test(document.querySelectorAll(".cell")[0].getAttribute("aria-label"))`);
+        await evaluate(cdp, sessionId, typeKey("5"));
+        check("keyboard digit entry works (real keydown event)",
+            firstCellWasEmpty
+                ? await evaluate(cdp, sessionId, `/digit 5|incorrect/.test(document.querySelectorAll(".cell")[0].getAttribute("aria-label"))`)
+                : true);
+
+        // -- Phase 2b: notes demotion, stable geometry ------------------------
+        console.log("\n== Phase 2b: notes control demotion and geometry ==");
+        const notes = JSON.parse(await evaluate(cdp, sessionId, `(() => {
+            const toggle = document.getElementById("notes-toggle");
+            const pad = document.getElementById("number-pad");
+            const digit = document.querySelector(".pad-button");
+            // getComputedStyle returns LIVE objects: snapshot every value at
+            // the moment it is read, or later toggles rewrite history.
+            const snap = (el) => {
+                const s = getComputedStyle(el);
+                return { borderWidth: s.borderTopWidth, background: s.backgroundColor, color: s.color, fontSize: s.fontSize };
+            };
+            const rect = (el) => { const r = el.getBoundingClientRect(); return [r.width, r.height]; };
+            const before = rect(toggle);
+            const padBefore = rect(pad);
+            const idle = snap(toggle);
+            const idleDigit = snap(digit);
+            toggle.click();
+            const active = snap(toggle);
+            const after = rect(toggle);
+            const padAfter = rect(pad);
+            const pressedOn = toggle.getAttribute("aria-pressed");
+            toggle.click();
+            const pressedOff = toggle.getAttribute("aria-pressed");
+            return JSON.stringify({
+                idleBorderWidth: idle.borderWidth,
+                idleBackground: idle.background,
+                idleColor: idle.color,
+                idleFontSize: idle.fontSize,
+                digitFontSize: idleDigit.fontSize,
+                digitBorderWidth: idleDigit.borderWidth,
+                activeBackground: active.background,
+                activeColor: active.color,
+                before,
+                after,
+                padBefore,
+                padAfter,
+                pressedOn,
+                pressedOff
+            });
+        })()`));
+        check("notes control is visually secondary: no border, transparent, muted, smaller type",
+            notes.idleBorderWidth === "0px" && notes.idleBackground === "rgba(0, 0, 0, 0)"
+            && notes.idleColor === "rgb(90, 100, 114)" && notes.idleFontSize === "12.8px"
+            && notes.digitFontSize === "20px" && notes.digitBorderWidth === "1px",
+            JSON.stringify(notes));
+        check("notes active state is a quiet tint (accent-deep on accent-tint)",
+            notes.activeBackground === "rgb(217, 227, 240)" && notes.activeColor === "rgb(47, 90, 133)",
+            JSON.stringify(notes));
+        check("toggling notes never changes its size or the pad layout (stable geometry)",
+            notes.before[0] === notes.after[0] && notes.before[1] === notes.after[1]
+            && notes.padBefore[0] === notes.padAfter[0] && notes.padBefore[1] === notes.padAfter[1],
+            JSON.stringify(notes));
+        check("notes state semantics exposed via aria-pressed",
+            notes.pressedOn === "true" && notes.pressedOff === "false", JSON.stringify(notes));
+        check("notes control keeps a real touch target (>= 44px)",
+            notes.before[1] >= 44, JSON.stringify(notes));
+
+        // -- Phase 3: OFFLINE everything ------------------------------------
+        console.log("\n== Phase 3: offline (server killed + network emulated offline) ==");
+        await cdp.send("Network.emulateNetworkConditions", {
+            offline: true, latency: 0, downloadThroughput: 0, uploadThroughput: 0
+        }, sessionId);
+        server.close();
+        console.log("      (static server killed; network emulated offline)");
+        await navigate(cdp, sessionId, `${origin}/`);
+        await waitFor(cdp, sessionId, "offline board rebuilt", `document.querySelectorAll(".cell").length === 81 && document.readyState === "complete"`);
+        check("offline reload: app shell served from the service worker cache",
+            await evaluate(cdp, sessionId, `document.querySelectorAll(".cell").length === 81 && !!document.getElementById("notes-toggle")`) === true);
+        check("offline reload: remembered difficulty restored",
+            await evaluate(cdp, sessionId, `document.getElementById("difficulty-label").textContent.trim()`) === "Hard");
+        await shot("04-offline-reload.png");
+
+        // Offline gameplay into a loss.
+        guard = 0;
+        while (guard < 40) {
+            guard += 1;
+            let result = await evaluate(cdp, sessionId, playWrongEntry(4));
+            if (result === "pad-disabled" || result === "no-cell") {
+                result = await evaluate(cdp, sessionId, playWrongEntry(5));
+            }
+            if (typeof result === "number" && result >= 3) {
+                break;
+            }
+        }
+        check("offline: full gameplay reaches the loss overlay",
+            await evaluate(cdp, sessionId, `document.getElementById("loss-overlay").hidden`) === false);
+        check("offline: loss overlay carries both actions",
+            await evaluate(cdp, sessionId, `document.getElementById("restart-button").offsetParent !== null && document.getElementById("new-game-button").offsetParent !== null`) === true);
+
+        // Offline sharing on the loss surface.
+        await evaluate(cdp, sessionId, `document.getElementById("loss-share-result").click()`);
+        await new Promise((resolve) => setTimeout(resolve, 250));
+        check("offline: result share degrades gracefully (no error, feedback given)",
+            await evaluate(cdp, sessionId, `["Copied to clipboard.", "Sharing unavailable."].includes(document.getElementById("loss-share-status").textContent.trim())`) === true,
+            `status: ${await evaluate(cdp, sessionId, `document.getElementById("loss-share-status").textContent.trim()`)}`);
+        await evaluate(cdp, sessionId, `document.getElementById("loss-share-app").click()`);
+        await new Promise((resolve) => setTimeout(resolve, 250));
+        check("offline: app share degrades gracefully (no error, feedback given)",
+            await evaluate(cdp, sessionId, `["Copied to clipboard.", "Sharing unavailable."].includes(document.getElementById("loss-share-status").textContent.trim())`) === true);
+
+        // Offline new game through the overlay.
+        await evaluate(cdp, sessionId, `document.getElementById("new-game-button").click()`);
+        check("offline: picker opens from the loss overlay",
+            await evaluate(cdp, sessionId, `document.getElementById("difficulty-picker").hidden`) === false);
+        check("offline: picker preselects the remembered difficulty (Hard)",
+            await evaluate(cdp, sessionId, `document.querySelector('.difficulty-option[data-difficulty="hard"]').getAttribute("aria-current")`) === "true");
+        await evaluate(cdp, sessionId, `document.querySelector('.difficulty-option[data-difficulty="expert"]').click()`);
+        check("offline: new game starts (Expert) from the endgame flow",
+            await evaluate(cdp, sessionId, `document.getElementById("difficulty-label").textContent.trim() === "Expert" && document.getElementById("loss-overlay").hidden && document.getElementById("difficulty-picker").hidden`) === true);
+
+        // Offline solve: restart, then type the correct digits on the board.
+        await evaluate(cdp, sessionId, `document.getElementById("solve-timer").textContent.length >= 0`); // settle
+        const typed = await evaluate(cdp, sessionId, `(() => {
+            // Begin from the current Expert puzzle: fill every empty cell with
+            // the right digit through the board's own keydown handler.
+            let count = 0;
+            for (let index = 0; index < 81; index += 1) {
+                const cell = document.querySelectorAll(".cell")[index];
+                const label = cell.getAttribute("aria-label") || "";
+                if (/given/.test(label)) continue;
+                cell.click();
+                const key = String(currentSolution[Math.floor(index / 9)][index % 9]);
+                document.getElementById("board").dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true }));
+                count += 1;
+            }
+            return count;
+        })()`);
+        check("offline: solved the puzzle through real keyboard entry",
+            typed > 20 && await evaluate(cdp, sessionId, `document.getElementById("win-surface").hidden`) === false,
+            `typed ${typed} digits`);
+        check("offline: win stays subtle — inline message, inline surface",
+            await evaluate(cdp, sessionId, `document.getElementById("message").textContent.trim() === "Puzzle solved." && document.getElementById("win-surface").offsetParent !== null && document.getElementById("loss-overlay").hidden`) === true);
+        check("win surface offers a reachable new-game path",
+            await evaluate(cdp, sessionId, `document.getElementById("win-new-game-button").offsetParent !== null`) === true);
+        const winLayout = JSON.parse(await evaluate(cdp, sessionId, `(() => {
+            const board = document.getElementById("board").getBoundingClientRect();
+            const pad = document.getElementById("number-pad").getBoundingClientRect();
+            const win = document.getElementById("win-surface").getBoundingClientRect();
+            return JSON.stringify({
+                scrollHeight: document.documentElement.scrollHeight,
+                boardTop: Math.round(board.top),
+                winBottom: Math.round(win.bottom),
+                padBottom: Math.round(pad.bottom)
+            });
+        })()`));
+        console.log(`      (win-state layout: ${JSON.stringify(winLayout)})`);
+        check("win state stays one screen on mobile; the board never moves",
+            winLayout.scrollHeight <= 844 && winLayout.boardTop === 47
+            && winLayout.winBottom <= 844 && winLayout.padBottom <= 844,
+            JSON.stringify(winLayout));
+        await shot("05-offline-win-surface.png");
+
+        await evaluate(cdp, sessionId, `document.getElementById("win-share-result").click()`);
+        await new Promise((resolve) => setTimeout(resolve, 250));
+        check("offline: win-surface result share gives quiet feedback",
+            await evaluate(cdp, sessionId, `["Copied to clipboard.", "Sharing unavailable."].includes(document.getElementById("win-share-status").textContent.trim())`) === true);
+
+        await evaluate(cdp, sessionId, `document.getElementById("win-new-game-button").click()`);
+        check("win: new-game action opens the picker (offline)",
+            await evaluate(cdp, sessionId, `document.getElementById("difficulty-picker").hidden`) === false);
+        check("win: picker preselects the remembered difficulty (Expert)",
+            await evaluate(cdp, sessionId, `document.querySelector('.difficulty-option[data-difficulty="expert"]').getAttribute("aria-current")`) === "true");
+        await evaluate(cdp, sessionId, `document.querySelector('.difficulty-option[data-difficulty="medium"]').click()`);
+        check("win: new game starts, both endgame surfaces hidden, no spurious overlay",
+            await evaluate(cdp, sessionId, `document.getElementById("win-surface").hidden && document.getElementById("loss-overlay").hidden && document.getElementById("difficulty-picker").hidden && document.getElementById("difficulty-label").textContent.trim() === "Medium" && document.getElementById("message").textContent.trim() === ""`) === true);
+        check("final persisted difficulty is the last choice",
+            await evaluate(cdp, sessionId, `window.localStorage.getItem("sudoku.difficulty")`) === "medium");
+
+        // -- Phase 4: desktop layout ----------------------------------------
+        console.log("\n== Phase 4: desktop layout 1440x900 (still offline) ==");
+        await cdp.send("Emulation.setDeviceMetricsOverride", {
+            width: 1440, height: 900, deviceScaleFactor: 1, mobile: false
+        }, sessionId);
+        const desktopLayout = JSON.parse(await evaluate(cdp, sessionId, `(() => {
+            const board = document.getElementById("board").getBoundingClientRect();
+            const pad = document.getElementById("number-pad").getBoundingClientRect();
+            return JSON.stringify({
+                scrollHeight: document.documentElement.scrollHeight,
+                boardTop: Math.round(board.top),
+                boardSize: Math.round(board.width),
+                padBottom: Math.round(pad.bottom)
+            });
+        })()`));
+        console.log(`      (desktop layout: ${JSON.stringify(desktopLayout)})`);
+        check("desktop 1440x900: one screen, no scroll", desktopLayout.scrollHeight === 900, JSON.stringify(desktopLayout));
+        check("desktop: whole input cluster fits the first screen", desktopLayout.padBottom <= 900, JSON.stringify(desktopLayout));
+
+        // -- Summary ---------------------------------------------------------
+        check("no JavaScript exceptions occurred in any phase", exceptions.length === 0,
+            JSON.stringify(exceptions).slice(0, 400));
+    } catch (error) {
+        results.push({ name: "script ran to completion without unexpected errors", ok: false, detail: error.stack || error.message });
+        console.error("SCRIPT ERROR:", error.stack || error.message);
+    } finally {
+        const failures = results.filter((entry) => !entry.ok);
+        console.log(`\n${results.length - failures.length}/${results.length} checks passed`);
+        if (consoleErrors.length > 0) {
+            console.log("console errors observed:", consoleErrors);
+        }
+        if (exceptions.length > 0) {
+            console.log("page exceptions:", JSON.stringify(exceptions).slice(0, 800));
+        }
+        cdp.close();
+        chrome.proc.kill("SIGKILL");
+        try {
+            server.close();
+        } catch (error) {
+            // already closed in the offline phase
+        }
+        // Chromium scratch data is disposable; the PNG evidence stays.
+        fs.rmSync(chrome.userDataDir, { recursive: true, force: true });
+        if (failures.length > 0) {
+            console.error(`test-offline.js: ${failures.length} check(s) FAILED`);
+            process.exit(1);
+        }
+        console.log("test-offline.js: all offline + endgame evidence checks passed");
+        process.exit(0);
+    }
+}
+
+main().catch((error) => {
+    console.error("test-offline.js:", error.message);
+    process.exit(1);
+});

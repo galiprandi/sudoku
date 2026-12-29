@@ -49,36 +49,47 @@
         <header class="app-header">
             <h1 class="wordmark">Sudoku</h1>
             <div class="status-group">
+                <span id="difficulty-label" class="difficulty-label">Medium</span>
                 <p id="mistake-counter" class="mistake-counter" aria-live="polite">Mistakes 0/3</p>
                 <p id="solve-timer" class="solve-timer" role="timer" aria-label="Elapsed solve time">00:00</p>
             </div>
         </header>
-        <div class="controls-row">
-            <button id="new-game-button" class="new-game-button" type="button">New game</button>
-            <span id="difficulty-label" class="difficulty-label">Easy</span>
-            <details class="help">
-                <summary class="help__summary">How to play</summary>
-                <div class="help__panel">
-                    <p>Tap a square, then tap or type 1–9. Arrow keys move between squares; 0, Backspace, or Delete erases. Three mistakes end the game. Notes mode pencils in candidates — repeat one to remove it.</p>
-                </div>
-            </details>
-            <div id="difficulty-picker" class="difficulty-picker" role="dialog" aria-labelledby="difficulty-picker-title" hidden>
-                <p class="difficulty-picker__title" id="difficulty-picker-title">Difficulty</p>
-                <div class="difficulty-picker__buttons">
-                    <button type="button" class="difficulty-option" data-difficulty="easy">Easy</button>
-                    <button type="button" class="difficulty-option" data-difficulty="medium">Medium</button>
-                    <button type="button" class="difficulty-option" data-difficulty="hard">Hard</button>
-                    <button type="button" class="difficulty-option" data-difficulty="expert">Expert</button>
-                </div>
-                <button type="button" id="difficulty-cancel" class="difficulty-cancel">Cancel</button>
-            </div>
-        </div>
         <div id="board" class="sudoku-board" role="grid" aria-label="Sudoku board"></div>
         <p id="message" class="status-message" role="status" aria-live="polite"></p>
-        <div id="number-pad" class="number-pad" role="group" aria-label="Number pad and notes">
-            <button id="notes-toggle" class="notes-toggle" type="button" aria-pressed="false">Notes off</button>
+        <div id="win-surface" class="win-surface" role="group" aria-label="Solved actions" hidden>
+            <button id="win-new-game-button" class="primary-button" type="button">New game</button>
+            <button id="win-share-result" class="share-button" type="button">Share result</button>
+            <button id="win-share-app" class="share-button" type="button">Share app</button>
+            <p id="win-share-status" class="share-status" role="status" aria-live="polite"></p>
         </div>
-        <button id="restart-button" class="restart-button" type="button" hidden>Restart this puzzle</button>
+        <div id="number-pad" class="number-pad" role="group" aria-label="Number pad and notes">
+            <button id="notes-toggle" class="notes-toggle" type="button" aria-pressed="false">Notes</button>
+        </div>
+        <div id="difficulty-picker" class="difficulty-picker" role="dialog" aria-labelledby="difficulty-picker-title" hidden>
+            <p class="difficulty-picker__title" id="difficulty-picker-title">New game</p>
+            <div class="difficulty-picker__buttons">
+                <button type="button" class="difficulty-option" data-difficulty="easy">Easy</button>
+                <button type="button" class="difficulty-option" data-difficulty="medium">Medium</button>
+                <button type="button" class="difficulty-option" data-difficulty="hard">Hard</button>
+                <button type="button" class="difficulty-option" data-difficulty="expert">Expert</button>
+            </div>
+            <button type="button" id="difficulty-cancel" class="difficulty-cancel">Cancel</button>
+        </div>
+        <div id="loss-overlay" class="loss-overlay" role="dialog" aria-labelledby="loss-title" hidden>
+            <div class="loss-card">
+                <p id="loss-title" class="loss-title">Game over</p>
+                <p class="loss-detail">3 of 3 mistakes.</p>
+                <div class="loss-actions">
+                    <button id="restart-button" class="primary-button" type="button">Restart this puzzle</button>
+                    <button id="new-game-button" class="secondary-button" type="button">New game</button>
+                </div>
+                <div class="share-actions">
+                    <button id="loss-share-result" class="share-button" type="button">Share result</button>
+                    <button id="loss-share-app" class="share-button" type="button">Share app</button>
+                </div>
+                <p id="loss-share-status" class="share-status" role="status" aria-live="polite"></p>
+            </div>
+        </div>
     </main>
     <noscript>This Sudoku game requires JavaScript.</noscript>
 </body>

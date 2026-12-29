@@ -14,8 +14,15 @@ const difficultyLabel = document.getElementById("difficulty-label");
 const difficultyPicker = document.getElementById("difficulty-picker");
 const difficultyCancelButton = document.getElementById("difficulty-cancel");
 const difficultyOptionButtons = Array.from(document.querySelectorAll(".difficulty-option"));
-const helpDetails = document.querySelector(".help");
-const helpSummary = document.querySelector(".help__summary");
+const lossOverlay = document.getElementById("loss-overlay");
+const lossShareResultButton = document.getElementById("loss-share-result");
+const lossShareAppButton = document.getElementById("loss-share-app");
+const lossShareStatusElement = document.getElementById("loss-share-status");
+const winSurface = document.getElementById("win-surface");
+const winNewGameButton = document.getElementById("win-new-game-button");
+const winShareResultButton = document.getElementById("win-share-result");
+const winShareAppButton = document.getElementById("win-share-app");
+const winShareStatusElement = document.getElementById("win-share-status");
 
 const DIFFICULTY_DISPLAY_NAMES = {
     easy: "Easy",
@@ -24,13 +31,40 @@ const DIFFICULTY_DISPLAY_NAMES = {
     expert: "Expert"
 };
 
+// First-time players start at Medium; the difficulty chosen for a new game
+// is remembered so the next picker opens with it preselected.
+const DEFAULT_DIFFICULTY = "medium";
+const DIFFICULTY_STORAGE_KEY = "sudoku.difficulty";
+
+// Storage is a preference, never a dependency: private modes, disabled
+// storage or corrupted values degrade silently to the Medium default.
+function readStoredDifficulty() {
+    try {
+        const stored = window.localStorage.getItem(DIFFICULTY_STORAGE_KEY);
+        if (stored && DIFFICULTY_DISPLAY_NAMES[stored]) {
+            return stored;
+        }
+    } catch (error) {
+        // Unavailable or blocked storage: fall back to the default below.
+    }
+    return DEFAULT_DIFFICULTY;
+}
+
+function persistDifficulty(difficulty) {
+    try {
+        window.localStorage.setItem(DIFFICULTY_STORAGE_KEY, difficulty);
+    } catch (error) {
+        // Unavailable or blocked storage: the game still works, the
+        // preference simply does not survive the session.
+    }
+}
+
 // Mutable puzzle/solution state: replaced wholesale on every new game.
 // The hardcoded SUDOKU_PUZZLE/SUDOKU_SOLUTION from puzzle.js are only a
 // fallback if the generator is unavailable.
 let currentPuzzle = SUDOKU_PUZZLE;
 let currentSolution = SUDOKU_SOLUTION;
-let currentDifficulty = "easy";
-let userHasMadeEntry = false;
+let currentDifficulty = DEFAULT_DIFFICULTY;
 
 const entries = SUDOKU_PUZZLE.map((row) => row.slice());
 const candidates = Array.from({ length: 81 }, () => new Set());
@@ -49,6 +83,10 @@ let elapsedSeconds = 0;
 let boardLocked = false;
 let wasGameLost = false;
 let wasSolved = false;
+// The endgame control whose click opened the difficulty picker, so Cancel
+// can hand focus back to it (the picker is only ever opened from endgame
+// surfaces — there is no configuration chrome during play).
+let difficultyPickerTrigger = null;
 
 function formatElapsedTime(totalSeconds) {
     const minutes = Math.floor(totalSeconds / 60);
@@ -296,25 +334,31 @@ function render() {
         ? `Mistakes ${mistakeCount}/${MISTAKE_LIMIT} — one left`
         : `Mistakes ${mistakeCount}/${MISTAKE_LIMIT}`;
     mistakeCounterElement.classList.toggle("mistake-counter--critical", mistakesCritical);
-    notesToggleButton.textContent = notesMode ? "Notes on" : "Notes off";
+    // The notes control is deliberately subdued: a static word label whose
+    // state is carried by aria-pressed plus a quiet tint, never by changing
+    // its geometry (stable-geometry principle).
     notesToggleButton.setAttribute("aria-pressed", String(notesMode));
     notesToggleButton.classList.toggle("notes-toggle--active", notesMode);
-    messageElement.textContent = gameLost
-        ? `Game over — ${MISTAKE_LIMIT} mistakes.`
-        : solved
-            ? "Puzzle solved."
-            : "";
-    restartButton.hidden = !gameLost;
-    messageElement.classList.toggle("status-message--game-over", gameLost);
+    // The end of a game is a decision moment, not inline text: a loss gets
+    // the floating overlay, a win stays a quiet inline surface. The inline
+    // message line only ever carries the subdued win notice (plus any
+    // non-terminal transient feedback), never the loss outcome.
+    messageElement.textContent = solved && !gameLost ? "Puzzle solved." : "";
     boardElement.classList.toggle("sudoku-board--complete", solved && !gameLost);
     boardElement.classList.toggle("sudoku-board--locked", gameLost);
+
+    // Endgame surfaces track their states on every render, so they appear
+    // exactly when a game ends, never on load, and never after a new game
+    // has begun (gameLost/solved are both false again by then).
+    lossOverlay.hidden = !gameLost;
+    winSurface.hidden = !(solved && !gameLost);
 
     // On entering an end state, focus moves to the one recovery or next
     // action instead of being dropped when the cells disable (F2).
     if (gameLost && !wasGameLost) {
         restartButton.focus();
     } else if (solved && !gameLost && !wasSolved) {
-        newGameButton.focus();
+        winNewGameButton.focus();
     }
     wasGameLost = gameLost;
     wasSolved = solved && !gameLost;
@@ -326,7 +370,6 @@ function enterDigit(digit) {
         return;
     }
 
-    userHasMadeEntry = true;
     // The clock starts on the first interaction of any kind: pencilling
     // candidates is solving time too (F23).
     startTimer();
@@ -457,10 +500,11 @@ function resetGameState() {
     mistakeCount = 0;
     gameLost = false;
     notesMode = false;
-    userHasMadeEntry = false;
     boardLocked = false;
     wasGameLost = false;
     wasSolved = false;
+    writeShareStatus(lossShareStatusElement, "");
+    writeShareStatus(winShareStatusElement, "");
     resetTimer();
 }
 
@@ -490,11 +534,83 @@ function applyGeneratedGame(generated) {
 }
 
 function startNewGame(difficulty) {
-    const generated = generatePuzzle(difficulty);
+    const requested = DIFFICULTY_DISPLAY_NAMES[difficulty] ? difficulty : DEFAULT_DIFFICULTY;
+    const generated = generatePuzzle(requested);
+    // The chosen difficulty is remembered so the next new-game flow opens
+    // with it preselected; storage failures degrade silently.
+    persistDifficulty(generated.difficulty);
     applyGeneratedGame(generated);
 }
 
-function openDifficultyPicker() {
+// Sharing lives only on end-of-game surfaces: a loss overlay or a solved
+// surface is the only place the outcome exists to share, and the play-time
+// interface carries no share affordances of any kind. Both payloads work
+// fully offline: the Web Share API is used where available, and the
+// clipboard fallback needs no network. Every failure degrades to a quiet
+// status line — never an error, never a dead button.
+
+function resultShareText() {
+    const difficultyName = DIFFICULTY_DISPLAY_NAMES[currentDifficulty] || currentDifficulty;
+    const outcome = gameLost ? "Lost" : "Solved";
+    return `Sudoku — ${difficultyName} — ${outcome} — ${formatElapsedTime(elapsedSeconds)}`;
+}
+
+function appShareUrl() {
+    return window.location.href.split("#")[0];
+}
+
+function writeShareStatus(statusElement, text) {
+    statusElement.textContent = text;
+}
+
+async function copyShareText(text) {
+    if (navigator.clipboard && typeof navigator.clipboard.writeText === "function") {
+        await navigator.clipboard.writeText(text);
+        return;
+    }
+    throw new Error("clipboard-unavailable");
+}
+
+async function deliverShare(statusElement, shareData) {
+    writeShareStatus(statusElement, "");
+    if (typeof navigator.share === "function") {
+        try {
+            await navigator.share(shareData);
+            return;
+        } catch (error) {
+            if (error && error.name === "AbortError") {
+                // The player closed the native share sheet; not a failure.
+                return;
+            }
+            // A real share failure falls through to the clipboard, which is
+            // inherently offline-capable.
+        }
+    }
+    try {
+        const fallbackText = shareData.url ? `${shareData.text} ${shareData.url}` : shareData.text;
+        await copyShareText(fallbackText);
+        writeShareStatus(statusElement, "Copied to clipboard.");
+    } catch (error) {
+        writeShareStatus(statusElement, "Sharing unavailable.");
+    }
+}
+
+function shareResult(statusElement) {
+    return deliverShare(statusElement, {
+        title: "Sudoku result",
+        text: resultShareText()
+    });
+}
+
+function shareApp(statusElement) {
+    return deliverShare(statusElement, {
+        title: "Sudoku",
+        text: "Play Sudoku",
+        url: appShareUrl()
+    });
+}
+
+function openDifficultyPicker(trigger) {
     // Mark the current difficulty so the player recognizes it instead of
     // recalling it (aria-current plus a visual cue from the stylesheet).
     for (const optionButton of difficultyOptionButtons) {
@@ -503,6 +619,7 @@ function openDifficultyPicker() {
             optionButton.dataset.difficulty === currentDifficulty ? "true" : "false"
         );
     }
+    difficultyPickerTrigger = trigger;
     difficultyPicker.hidden = false;
     const activeOption = difficultyOptionButtons.find((button) => button.dataset.difficulty === currentDifficulty);
     (activeOption || difficultyOptionButtons[0]).focus();
@@ -510,24 +627,25 @@ function openDifficultyPicker() {
 
 function closeDifficultyPicker() {
     difficultyPicker.hidden = true;
-    newGameButton.focus();
+    const trigger = difficultyPickerTrigger;
+    difficultyPickerTrigger = null;
+    if (trigger) {
+        trigger.focus();
+    }
 }
 
 // Dismiss the picker without moving focus: used for clicks that land
 // outside it (the click target keeps its own focus).
 function dismissDifficultyPicker() {
     difficultyPicker.hidden = true;
+    difficultyPickerTrigger = null;
 }
 
-function gameInProgress() {
-    return userHasMadeEntry && !gameLost && !isSolved();
-}
-
-function handleNewGameClick() {
-    if (gameInProgress() && !window.confirm("Start a new game? Your current progress will be lost.")) {
-        return;
-    }
-    openDifficultyPicker();
+// New games begin only where a game has just ended: the trigger is always
+// an endgame-surface button (loss overlay or win surface). Nothing in the
+// play-time chrome can start or reconfigure a game.
+function handleNewGameClick(event) {
+    openDifficultyPicker(event.currentTarget);
 }
 
 const padDigitButtons = [];
@@ -584,11 +702,25 @@ notesToggleButton.addEventListener("click", () => {
 });
 restartButton.addEventListener("click", restartGame);
 newGameButton.addEventListener("click", handleNewGameClick);
+winNewGameButton.addEventListener("click", handleNewGameClick);
+lossShareResultButton.addEventListener("click", () => {
+    shareResult(lossShareStatusElement);
+});
+lossShareAppButton.addEventListener("click", () => {
+    shareApp(lossShareStatusElement);
+});
+winShareResultButton.addEventListener("click", () => {
+    shareResult(winShareStatusElement);
+});
+winShareAppButton.addEventListener("click", () => {
+    shareApp(winShareStatusElement);
+});
 difficultyCancelButton.addEventListener("click", closeDifficultyPicker);
 for (const optionButton of difficultyOptionButtons) {
     optionButton.addEventListener("click", () => {
-        startNewGame(optionButton.dataset.difficulty);
         difficultyPicker.hidden = true;
+        difficultyPickerTrigger = null;
+        startNewGame(optionButton.dataset.difficulty);
         focusFirstEmptyCell();
     });
 }
@@ -602,20 +734,22 @@ document.addEventListener("click", (event) => {
     if (difficultyPicker.hidden) {
         return;
     }
-    if (difficultyPicker.contains(event.target) || newGameButton.contains(event.target)) {
+    if (difficultyPicker.contains(event.target)) {
         return;
     }
-    dismissDifficultyPicker();
-});
-document.addEventListener("keydown", (event) => {
-    if (event.key === "Escape" && helpDetails.open) {
-        helpDetails.open = false;
-        helpSummary.focus();
+    // The same click that opens the picker (its trigger button) must not
+    // immediately dismiss it while it bubbles on to the document.
+    if (difficultyPickerTrigger && difficultyPickerTrigger.contains(event.target)) {
+        return;
     }
+    // The picker only ever opens on top of an endgame surface; clicking the
+    // rest of the screen (overlay backdrop, board, page) dismisses it and
+    // leaves the endgame surface exactly as it was.
+    dismissDifficultyPicker();
 });
 boardElement.addEventListener("keydown", handleKeydown);
 
-// First load: a brand-new visitor lands directly in an Easy game.
-startNewGame("easy");
-updateTimerDisplay();
-render();
+// First load: a brand-new visitor lands directly in a Medium game; a
+// returning visitor lands in their remembered difficulty. No controls exist
+// during play — configuration lives in the end-of-game new-game flow.
+startNewGame(readStoredDifficulty());
