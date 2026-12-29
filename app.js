@@ -25,12 +25,40 @@ const DIFFICULTY_DISPLAY_NAMES = {
     expert: "Expert"
 };
 
+// First-time players start at Medium; the difficulty chosen for a new game
+// is remembered so the next picker opens with it preselected.
+const DEFAULT_DIFFICULTY = "medium";
+const DIFFICULTY_STORAGE_KEY = "sudoku.difficulty";
+
+// Storage is a preference, never a dependency: private modes, disabled
+// storage or corrupted values degrade silently to the Medium default.
+function readStoredDifficulty() {
+    try {
+        const stored = window.localStorage.getItem(DIFFICULTY_STORAGE_KEY);
+        if (stored && DIFFICULTY_DISPLAY_NAMES[stored]) {
+            return stored;
+        }
+    } catch (error) {
+        // Unavailable or blocked storage: fall back to the default below.
+    }
+    return DEFAULT_DIFFICULTY;
+}
+
+function persistDifficulty(difficulty) {
+    try {
+        window.localStorage.setItem(DIFFICULTY_STORAGE_KEY, difficulty);
+    } catch (error) {
+        // Unavailable or blocked storage: the game still works, the
+        // preference simply does not survive the session.
+    }
+}
+
 // Mutable puzzle/solution state: replaced wholesale on every new game.
 // The hardcoded SUDOKU_PUZZLE/SUDOKU_SOLUTION from puzzle.js are only a
 // fallback if the generator is unavailable.
 let currentPuzzle = SUDOKU_PUZZLE;
 let currentSolution = SUDOKU_SOLUTION;
-let currentDifficulty = "easy";
+let currentDifficulty = DEFAULT_DIFFICULTY;
 
 const entries = SUDOKU_PUZZLE.map((row) => row.slice());
 const candidates = Array.from({ length: 81 }, () => new Set());
@@ -498,7 +526,11 @@ function applyGeneratedGame(generated) {
 }
 
 function startNewGame(difficulty) {
-    const generated = generatePuzzle(difficulty);
+    const requested = DIFFICULTY_DISPLAY_NAMES[difficulty] ? difficulty : DEFAULT_DIFFICULTY;
+    const generated = generatePuzzle(requested);
+    // The chosen difficulty is remembered so the next new-game flow opens
+    // with it preselected; storage failures degrade silently.
+    persistDifficulty(generated.difficulty);
     applyGeneratedGame(generated);
 }
 
@@ -624,5 +656,7 @@ document.addEventListener("click", (event) => {
 });
 boardElement.addEventListener("keydown", handleKeydown);
 
-// First load: a brand-new visitor lands directly in an Easy game.
-startNewGame("easy");
+// First load: a brand-new visitor lands directly in a Medium game; a
+// returning visitor lands in their remembered difficulty. No controls exist
+// during play — configuration lives in the end-of-game new-game flow.
+startNewGame(readStoredDifficulty());
