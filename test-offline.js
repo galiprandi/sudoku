@@ -404,6 +404,19 @@ async function main() {
         check("picker preselects the remembered difficulty (Medium)",
             await evaluate(cdp, sessionId, `document.querySelector('.difficulty-option[data-difficulty="medium"]').getAttribute("aria-current")`) === "true");
         await shot("03-picker-from-loss.png");
+
+        // Keyboard dismissal: Escape closes the picker and hands focus back.
+        await evaluate(cdp, sessionId, `document.getElementById("difficulty-picker").dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }))`);
+        check("picker: Escape dismisses and returns focus to the triggering action",
+            await evaluate(cdp, sessionId, `document.getElementById("difficulty-picker").hidden && document.activeElement === document.getElementById("new-game-button")`) === true);
+        // Outside-click dismissal: the endgame surface underneath survives.
+        await evaluate(cdp, sessionId, `document.getElementById("new-game-button").click()`);
+        check("picker reopens from the endgame action",
+            await evaluate(cdp, sessionId, `document.getElementById("difficulty-picker").hidden`) === false);
+        await evaluate(cdp, sessionId, `document.getElementById("loss-overlay").click()`);
+        check("picker: outside click dismisses; the loss overlay stays",
+            await evaluate(cdp, sessionId, `document.getElementById("difficulty-picker").hidden && !document.getElementById("loss-overlay").hidden`) === true);
+        await evaluate(cdp, sessionId, `document.getElementById("new-game-button").click()`);
         await evaluate(cdp, sessionId, `document.querySelector('.difficulty-option[data-difficulty="hard"]').click()`);
         check("choosing Hard starts a fresh game and hides all endgame surfaces",
             await evaluate(cdp, sessionId, `document.getElementById("difficulty-picker").hidden && document.getElementById("loss-overlay").hidden && document.getElementById("win-surface").hidden && document.getElementById("difficulty-label").textContent.trim() === "Hard" && document.getElementById("mistake-counter").textContent.trim() === "Mistakes 0/3"`) === true);

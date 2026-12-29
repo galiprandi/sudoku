@@ -737,6 +737,11 @@ document.addEventListener("click", (event) => {
     if (difficultyPicker.contains(event.target)) {
         return;
     }
+    // The same click that opens the picker (its trigger button) must not
+    // immediately dismiss it while it bubbles on to the document.
+    if (difficultyPickerTrigger && difficultyPickerTrigger.contains(event.target)) {
+        return;
+    }
     // The picker only ever opens on top of an endgame surface; clicking the
     // rest of the screen (overlay backdrop, board, page) dismisses it and
     // leaves the endgame surface exactly as it was.
