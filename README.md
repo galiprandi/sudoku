@@ -12,5 +12,5 @@ The app is oriented to expert, recurrent players. During a game the screen carri
 
 - `bash validate.sh` — repository validation suite (required to pass before deploy).
 - `node verify.js` — verification helper.
-- `EVIDENCE_TMP=./.evidence-tmp node test-offline.js` — offline + endgame evidence harness (drives a real headless Chromium; needs a Chromium binary, so it is not run by CI).
+- `EVIDENCE_TMP=./.evidence-tmp node test-offline.js` — offline + endgame evidence harness (drives a real headless Chromium; needs a Chromium binary and Node 21+ for the built-in WebSocket, so it is not run by CI).
 - Deployment: every merge to `main` runs validation and, if green, publishes the site to GitHub Pages automatically (`.github/workflows/deploy.yml`).

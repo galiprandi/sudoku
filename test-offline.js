@@ -13,7 +13,8 @@
 // DevTools Protocol with real DOM clicks and keyboard events:
 //   1. First load: Medium default, no how-to-play surface anywhere, no
 //      actionable new-game/difficulty/share control during active play, no
-//      endgame overlay on load.
+//      endgame overlay on load, and a corrupted stored difficulty degrades
+//      silently to the Medium default.
 //   2. Real play to a LOSS through real clicks: the floating overlay
 //      appears with both restart-same-puzzle and new-game actions; the
 //      inline message stays empty (no inline endgame text).
@@ -23,9 +24,13 @@
 //   4. OFFLINE (server killed + network emulated offline): reload, full
 //      gameplay, keyboard entry, loss overlay, sharing, win surface, and a
 //      complete solve all work with zero network and no JS exceptions.
-//   5. One-screen board-first layout at 390x844 and 1440x900.
+//   5. One-screen board-first layout at 390x844 and 1440x900, including
+//      the win state (the board never moves; the endgame row fits the
+//      first screen).
 //
-// Node-only, no npm dependencies (CDP over the built-in WebSocket).
+// Node-only, no npm dependencies (CDP over the built-in WebSocket global,
+// so it needs Node 21+ — one reason it is not wired into validate.sh,
+// whose CI runs Node 20).
 //
 // Chromium needs a writable scratch directory for its user-data-dir and the
 // run writes PNG evidence screenshots. Both default to the OS temp dir;
@@ -325,6 +330,15 @@ async function main() {
         check("mobile: whole pad fits the first screen", layout1.padBottom <= 844, JSON.stringify(layout1));
         await shot("01-first-load-mobile.png");
 
+        // Corrupted stored preferences must degrade silently to the Medium
+        // default (never an error, never a broken game).
+        await evaluate(cdp, sessionId, `window.localStorage.setItem("sudoku.difficulty", "not-a-difficulty")`);
+        await navigate(cdp, sessionId, `${origin}/`);
+        await waitFor(cdp, sessionId, "board rebuilt after corrupted storage", `document.querySelectorAll(".cell").length === 81`);
+        check("corrupted stored difficulty degrades gracefully to Medium",
+            await evaluate(cdp, sessionId, `document.getElementById("difficulty-label").textContent.trim()`) === "Medium"
+            && exceptions.length === 0);
+
         // -- Phase 2: real play into a LOSS ----------------------------------
         console.log("\n== Phase 2: play to a loss (real clicks) ==");
         let guard = 0;
@@ -567,6 +581,22 @@ async function main() {
             await evaluate(cdp, sessionId, `document.getElementById("message").textContent.trim() === "Puzzle solved." && document.getElementById("win-surface").offsetParent !== null && document.getElementById("loss-overlay").hidden`) === true);
         check("win surface offers a reachable new-game path",
             await evaluate(cdp, sessionId, `document.getElementById("win-new-game-button").offsetParent !== null`) === true);
+        const winLayout = JSON.parse(await evaluate(cdp, sessionId, `(() => {
+            const board = document.getElementById("board").getBoundingClientRect();
+            const pad = document.getElementById("number-pad").getBoundingClientRect();
+            const win = document.getElementById("win-surface").getBoundingClientRect();
+            return JSON.stringify({
+                scrollHeight: document.documentElement.scrollHeight,
+                boardTop: Math.round(board.top),
+                winBottom: Math.round(win.bottom),
+                padBottom: Math.round(pad.bottom)
+            });
+        })()`));
+        console.log(`      (win-state layout: ${JSON.stringify(winLayout)})`);
+        check("win state stays one screen on mobile; the board never moves",
+            winLayout.scrollHeight <= 844 && winLayout.boardTop === 47
+            && winLayout.winBottom <= 844 && winLayout.padBottom <= 844,
+            JSON.stringify(winLayout));
         await shot("05-offline-win-surface.png");
 
         await evaluate(cdp, sessionId, `document.getElementById("win-share-result").click()`);
