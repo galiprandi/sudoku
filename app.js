@@ -300,7 +300,9 @@ function render() {
         ? `Mistakes ${mistakeCount}/${MISTAKE_LIMIT} — one left`
         : `Mistakes ${mistakeCount}/${MISTAKE_LIMIT}`;
     mistakeCounterElement.classList.toggle("mistake-counter--critical", mistakesCritical);
-    notesToggleButton.textContent = notesMode ? "Notes on" : "Notes off";
+    // The notes control is deliberately subdued: a static word label whose
+    // state is carried by aria-pressed plus a quiet tint, never by changing
+    // its geometry (stable-geometry principle).
     notesToggleButton.setAttribute("aria-pressed", String(notesMode));
     notesToggleButton.classList.toggle("notes-toggle--active", notesMode);
     // The end of a game is a decision moment, not inline text: a loss gets

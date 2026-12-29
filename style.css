@@ -204,8 +204,8 @@ h1 {
     }
 
     .notes-toggle--active:hover {
-        color: var(--surface);
-        background: var(--accent);
+        color: var(--accent-deep);
+        background: var(--accent-tint);
     }
 
     .difficulty-option:hover {
@@ -405,30 +405,35 @@ h1 {
     color: var(--ink-muted);
 }
 
+/* Notes control, demoted: same grid slot, same 48px target, same geometry
+   in both states — but no border, no fill, smaller type and muted ink, so
+   the digit keys stay the visually dominant instrument. The active state
+   is a quiet accent tint plus accent-deep ink; state is also carried by
+   aria-pressed for assistive tech. */
 .notes-toggle {
     min-height: 48px;
     margin: 0;
-    border: 1px solid var(--line-strong);
+    border: 0;
     border-radius: 6px;
-    color: var(--accent);
-    background: var(--surface);
+    color: var(--ink-muted);
+    background: transparent;
     font: inherit;
-    font-size: 0.95rem;
-    font-weight: 600;
+    font-size: 0.8rem;
+    font-weight: 500;
     cursor: pointer;
     touch-action: manipulation;
     user-select: none;
 }
 
 .notes-toggle:focus-visible {
-    background: var(--hover-tint);
+    outline: 2px solid var(--focus);
+    outline-offset: -2px;
 }
 
 .notes-toggle--active,
 .notes-toggle--active:focus-visible {
-    color: var(--surface);
-    background: var(--accent);
-    border-color: var(--accent);
+    color: var(--accent-deep);
+    background: var(--accent-tint);
 }
 
 /* Buttons shared by the endgame surfaces. */
