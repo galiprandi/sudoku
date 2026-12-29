@@ -224,6 +224,11 @@ h1 {
     .secondary-button:hover {
         background: var(--hover-tint);
     }
+
+    .share-button:hover {
+        color: var(--ink);
+        text-decoration: underline;
+    }
 }
 
 .cell:focus {
@@ -528,6 +533,49 @@ h1 {
     display: grid;
     grid-template-columns: 1fr 1fr;
     gap: var(--space-2);
+}
+
+/* Sharing lives only on endgame surfaces. The affordances are quiet text
+   buttons — clearly secondary to the outcome actions — and the reserved-
+   height status line reports the copy outcome without moving anything. */
+.share-actions {
+    display: flex;
+    justify-content: center;
+    gap: var(--space-2);
+    margin: var(--space-2) 0 0;
+}
+
+.share-button {
+    min-height: 44px;
+    padding: var(--space-1) var(--space-3);
+    border: 0;
+    border-radius: 6px;
+    color: var(--ink-muted);
+    background: transparent;
+    font: inherit;
+    font-size: 0.9rem;
+    font-weight: 500;
+    cursor: pointer;
+    touch-action: manipulation;
+}
+
+.share-button:focus-visible {
+    color: var(--ink);
+    text-decoration: underline;
+}
+
+.share-status {
+    min-height: 1.2em;
+    margin: var(--space-1) 0 0;
+    color: var(--ink-muted);
+    font-size: 0.8rem;
+    font-weight: 500;
+}
+
+/* On the inline win surface the status line wraps onto its own row. */
+.win-surface .share-status {
+    flex-basis: 100%;
+    margin: 0;
 }
 
 /* Difficulty picker: opened only from an endgame surface's New game

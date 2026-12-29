@@ -15,8 +15,14 @@ const difficultyPicker = document.getElementById("difficulty-picker");
 const difficultyCancelButton = document.getElementById("difficulty-cancel");
 const difficultyOptionButtons = Array.from(document.querySelectorAll(".difficulty-option"));
 const lossOverlay = document.getElementById("loss-overlay");
+const lossShareResultButton = document.getElementById("loss-share-result");
+const lossShareAppButton = document.getElementById("loss-share-app");
+const lossShareStatusElement = document.getElementById("loss-share-status");
 const winSurface = document.getElementById("win-surface");
 const winNewGameButton = document.getElementById("win-new-game-button");
+const winShareResultButton = document.getElementById("win-share-result");
+const winShareAppButton = document.getElementById("win-share-app");
+const winShareStatusElement = document.getElementById("win-share-status");
 
 const DIFFICULTY_DISPLAY_NAMES = {
     easy: "Easy",
@@ -497,6 +503,8 @@ function resetGameState() {
     boardLocked = false;
     wasGameLost = false;
     wasSolved = false;
+    writeShareStatus(lossShareStatusElement, "");
+    writeShareStatus(winShareStatusElement, "");
     resetTimer();
 }
 
@@ -532,6 +540,74 @@ function startNewGame(difficulty) {
     // with it preselected; storage failures degrade silently.
     persistDifficulty(generated.difficulty);
     applyGeneratedGame(generated);
+}
+
+// Sharing lives only on end-of-game surfaces: a loss overlay or a solved
+// surface is the only place the outcome exists to share, and the play-time
+// interface carries no share affordances of any kind. Both payloads work
+// fully offline: the Web Share API is used where available, and the
+// clipboard fallback needs no network. Every failure degrades to a quiet
+// status line — never an error, never a dead button.
+
+function resultShareText() {
+    const difficultyName = DIFFICULTY_DISPLAY_NAMES[currentDifficulty] || currentDifficulty;
+    const outcome = gameLost ? "Lost" : "Solved";
+    return `Sudoku — ${difficultyName} — ${outcome} — ${formatElapsedTime(elapsedSeconds)}`;
+}
+
+function appShareUrl() {
+    return window.location.href.split("#")[0];
+}
+
+function writeShareStatus(statusElement, text) {
+    statusElement.textContent = text;
+}
+
+async function copyShareText(text) {
+    if (navigator.clipboard && typeof navigator.clipboard.writeText === "function") {
+        await navigator.clipboard.writeText(text);
+        return;
+    }
+    throw new Error("clipboard-unavailable");
+}
+
+async function deliverShare(statusElement, shareData) {
+    writeShareStatus(statusElement, "");
+    if (typeof navigator.share === "function") {
+        try {
+            await navigator.share(shareData);
+            return;
+        } catch (error) {
+            if (error && error.name === "AbortError") {
+                // The player closed the native share sheet; not a failure.
+                return;
+            }
+            // A real share failure falls through to the clipboard, which is
+            // inherently offline-capable.
+        }
+    }
+    try {
+        const fallbackText = shareData.url ? `${shareData.text} ${shareData.url}` : shareData.text;
+        await copyShareText(fallbackText);
+        writeShareStatus(statusElement, "Copied to clipboard.");
+    } catch (error) {
+        writeShareStatus(statusElement, "Sharing unavailable.");
+    }
+}
+
+function shareResult(statusElement) {
+    return deliverShare(statusElement, {
+        title: "Sudoku result",
+        text: resultShareText()
+    });
+}
+
+function shareApp(statusElement) {
+    return deliverShare(statusElement, {
+        title: "Sudoku",
+        text: "Play Sudoku",
+        url: appShareUrl()
+    });
 }
 
 function openDifficultyPicker(trigger) {
@@ -627,6 +703,18 @@ notesToggleButton.addEventListener("click", () => {
 restartButton.addEventListener("click", restartGame);
 newGameButton.addEventListener("click", handleNewGameClick);
 winNewGameButton.addEventListener("click", handleNewGameClick);
+lossShareResultButton.addEventListener("click", () => {
+    shareResult(lossShareStatusElement);
+});
+lossShareAppButton.addEventListener("click", () => {
+    shareApp(lossShareStatusElement);
+});
+winShareResultButton.addEventListener("click", () => {
+    shareResult(winShareStatusElement);
+});
+winShareAppButton.addEventListener("click", () => {
+    shareApp(winShareStatusElement);
+});
 difficultyCancelButton.addEventListener("click", closeDifficultyPicker);
 for (const optionButton of difficultyOptionButtons) {
     optionButton.addEventListener("click", () => {

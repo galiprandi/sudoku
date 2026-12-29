@@ -58,6 +58,9 @@
         <p id="message" class="status-message" role="status" aria-live="polite"></p>
         <div id="win-surface" class="win-surface" role="group" aria-label="Solved actions" hidden>
             <button id="win-new-game-button" class="primary-button" type="button">New game</button>
+            <button id="win-share-result" class="share-button" type="button">Share result</button>
+            <button id="win-share-app" class="share-button" type="button">Share app</button>
+            <p id="win-share-status" class="share-status" role="status" aria-live="polite"></p>
         </div>
         <div id="number-pad" class="number-pad" role="group" aria-label="Number pad and notes">
             <button id="notes-toggle" class="notes-toggle" type="button" aria-pressed="false">Notes</button>
@@ -80,6 +83,11 @@
                     <button id="restart-button" class="primary-button" type="button">Restart this puzzle</button>
                     <button id="new-game-button" class="secondary-button" type="button">New game</button>
                 </div>
+                <div class="share-actions">
+                    <button id="loss-share-result" class="share-button" type="button">Share result</button>
+                    <button id="loss-share-app" class="share-button" type="button">Share app</button>
+                </div>
+                <p id="loss-share-status" class="share-status" role="status" aria-live="polite"></p>
             </div>
         </div>
     </main>
