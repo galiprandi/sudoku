@@ -1,0 +1,81 @@
+
+== Phase 1: first online load (fresh profile) ==
+PASS  no how-to-play surface in the DOM
+PASS  first visit defaults to Medium
+PASS  first visit records the Medium starting preference
+PASS  loss overlay hidden on load
+PASS  win surface hidden on load
+PASS  difficulty picker hidden on load
+PASS  no actionable new-game control during active play
+PASS  no share affordance during active play
+PASS  difficulty label is passive text (not a control)
+      (mobile layout: {"scrollHeight":844,"viewport":844,"headerBottom":35,"boardTop":47,"boardSize":"366x366","padBottom":668})
+PASS  mobile 390x844: one screen, no scroll
+PASS  mobile: board is the first interactive surface below one status line
+PASS  mobile: whole pad fits the first screen
+      (screenshot: /work/.evidence-tmp/sudoku-offline-evidence/01-first-load-mobile.png)
+PASS  corrupted stored difficulty degrades gracefully to Medium
+
+== Phase 2: play to a loss (real clicks) ==
+PASS  three wrong entries end the game
+PASS  loss shows the floating overlay
+PASS  loss overlay offers restart-same-puzzle
+PASS  loss overlay offers start-new-game
+PASS  loss overlay is a non-modal, labelled dialog
+PASS  board stays visible behind the overlay
+PASS  loss outcome is not communicated inline below the pad
+PASS  loss surface is floating (fixed, translucent backdrop, in-viewport card)
+PASS  focus lands inside the overlay (keyboard path)
+      (screenshot: /work/.evidence-tmp/sudoku-offline-evidence/02-loss-overlay.png)
+PASS  restart from overlay clears the loss
+PASS  overlay does not reappear spuriously after restart
+PASS  second loss reopens the overlay
+PASS  new-game action opens the difficulty picker
+PASS  picker preselects the remembered difficulty (Medium)
+      (screenshot: /work/.evidence-tmp/sudoku-offline-evidence/03-picker-from-loss.png)
+PASS  picker: Escape dismisses and returns focus to the triggering action
+PASS  picker reopens from the endgame action
+PASS  picker: outside click dismisses; the loss overlay stays
+PASS  choosing Hard starts a fresh game and hides all endgame surfaces
+PASS  chosen difficulty persisted to localStorage
+PASS  keyboard digit entry works (real keydown event)
+
+== Phase 2b: notes control demotion and geometry ==
+PASS  notes control is visually secondary: no border, transparent, muted, smaller type
+PASS  notes active state is a quiet tint (accent-deep on accent-tint)
+PASS  toggling notes never changes its size or the pad layout (stable geometry)
+PASS  notes state semantics exposed via aria-pressed
+PASS  notes control keeps a real touch target (>= 44px)
+
+== Phase 3: offline (server killed + network emulated offline) ==
+      (static server killed; network emulated offline)
+PASS  offline reload: app shell served from the service worker cache
+PASS  offline reload: remembered difficulty restored
+      (screenshot: /work/.evidence-tmp/sudoku-offline-evidence/04-offline-reload.png)
+PASS  offline: full gameplay reaches the loss overlay
+PASS  offline: loss overlay carries both actions
+PASS  offline: result share degrades gracefully (no error, feedback given)
+PASS  offline: app share degrades gracefully (no error, feedback given)
+PASS  offline: picker opens from the loss overlay
+PASS  offline: picker preselects the remembered difficulty (Hard)
+PASS  offline: new game starts (Expert) from the endgame flow
+PASS  offline: solved the puzzle through real keyboard entry
+PASS  offline: win stays subtle — inline message, inline surface
+PASS  win surface offers a reachable new-game path
+      (win-state layout: {"scrollHeight":844,"boardTop":47,"winBottom":519,"padBottom":743})
+PASS  win state stays one screen on mobile; the board never moves
+      (screenshot: /work/.evidence-tmp/sudoku-offline-evidence/05-offline-win-surface.png)
+PASS  offline: win-surface result share gives quiet feedback
+PASS  win: new-game action opens the picker (offline)
+PASS  win: picker preselects the remembered difficulty (Expert)
+PASS  win: new game starts, both endgame surfaces hidden, no spurious overlay
+PASS  final persisted difficulty is the last choice
+
+== Phase 4: desktop layout 1440x900 (still offline) ==
+      (desktop layout: {"scrollHeight":900,"boardTop":47,"boardSize":480,"padBottom":782})
+PASS  desktop 1440x900: one screen, no scroll
+PASS  desktop: whole input cluster fits the first screen
+PASS  no JavaScript exceptions occurred in any phase
+
+59/59 checks passed
+test-offline.js: all offline + endgame evidence checks passed
