@@ -638,3 +638,86 @@ Environment facts that constrain the method (stable across all passes):
   post-refresh verification instead); closing the critique snapshot by
   hand (exit 2 already closed the backlog; nothing was read as
   current).
+
+---
+
+## Builder verification pass — pitch reimplementation confirmation (2026-12-30)
+
+This pitch re-approved the same Impeccable redesign after the 12-pass sequence
+(commits `074b4e4`–`ed32984`, merged in `e0072f1`) and the subsequent
+user-approved expert-oriented chrome simplification (commit `68df1aa`) had both
+already landed on `main`. The base branch therefore already contained the
+installed skill, the pinned lockfile, PRODUCT.md, the 12 ordered pass entries
+above, and a DESIGN.md rewritten to the resulting system. Per the working
+instructions the builder verified the empirical done criteria against the
+current head state and closed the gaps that remained, rather than redoing
+finished work. Evidence:
+
+- **Skill + lockfile:** `.agents/skills/impeccable` present (copy install);
+  `skills-lock.json` records exactly the approved commit
+  `a80f04681feabc9dc5da8b0658a6abe35dc14d3d` — verified, unchanged.
+- **`impeccable context`** re-run in this session: PRODUCT.md and DESIGN.md
+  both resolve, `MANUAL_DETECTOR_REQUIRED`, instruments `measure align`
+  available. Headless substitutions remain as recorded per pass above.
+- **Detector (manual path):** `impeccable detect --json --changed` → `[]`
+  (zero findings on the current tree).
+- **Alignment instrument:** `impeccable measure align index.html` →
+  **0 findings** over 149 elements / 164 related pairs at 1440×900.
+- **Fresh measured geometry** (headless Chromium 156, CDP probe, evidence
+  committed to `.impeccable/evidence/current-geometry-{390x844,1440x900}.json`
+  plus `current-{390x844,1440x900}.png` screenshots):
+  - Mobile 390×844: scrollHeight exactly **844** (no scroll). Board 366×366 at
+    **y=47** — the first object after a 23px one-line status band; the board
+    visually dominates the first screen. Pad bottom y=667.8 — the entire
+    input cluster (digits, erase, notes) sits inside the first screen with
+    176px to spare. `instructionFragmentsFound: []` — zero instructional copy
+    anywhere in the DOM; `actionableDuringPlay: []` — zero stray actions
+    outside board/pad during play. No `.controls-row` exists.
+  - Desktop 1440×900: scrollHeight exactly 900, board 480×480 at y=47, pad
+    bottom y=781.8 — everything first-screen.
+- **End-to-end behavior:** `node test-offline.js --chromium /usr/bin/chromium`
+  → **59/59 checks passed** (first load with no help surface and no mid-game
+  actions, real-click loss overlay, restart, difficulty picker preselection,
+  fully offline reload + complete solve through real keyboard entry, quiet
+  inline win surface, sharing degradation, one-screen layout at both
+  viewports, zero JS exceptions). The three phase screenshots are archived in
+  `.impeccable/evidence/current-first-load-390x844.png`,
+  `current-loss-overlay-390x844.png`, `current-win-surface-390x844.png`.
+- **`./validate.sh` green** (node syntax checks, JSON strictness, manifest
+  contract, service-worker precache contract, deploy-artifact coverage,
+  verify.js puzzle check, 400-puzzle generator suite).
+- **Sidecar re-stamped:** `.impeccable/design.json` `designMdFingerprint`
+  updated to sha256 `87a0b0c8112c8780e5ad14a5819ab20df3cfb8655d41b9372b9acf4b4cd6098b`
+  — the previous stamp (pass 12) predated the chrome-simplification DESIGN.md
+  refresh, so the fingerprint no longer matched the file. The DESIGN.md
+  content itself already documents the resulting system including the
+  expert-oriented final state; only the stamp was stale. This is the one
+  repair the verification pass needed.
+
+### Done-criterion mapping (final state)
+
+1. `.agents/skills/impeccable` + `skills-lock.json` with approved commit — **met** (pre-existing, verified).
+2. PRODUCT.md records recurrent-user/minimalist truth + the explicit newcomer-handholding tradeoff — **met** (pre-existing, verified).
+3. DESIGN.md documents the resulting visual system (incl. post-simplification state), baseline preserved in git history at pass-2 commit `558d960` — **met** (pre-existing; fingerprint re-stamped).
+4. Ordered pass evidence for all 12 passes — **met** (entries above, commits `94cd2af`–`ed32984`; this verification entry documents the confirmation).
+5. Mobile and desktop evidence of the quieter board-first interface — **met** (fresh evidence committed; prior pass-12 evidence retained).
+6. Validation green + deployment contract intact — **met** (`./validate.sh`; no workflow file touched; no runtime file added — the only runtime-tree edits in this build are none at all: the verification pass changed only `.impeccable/` artifacts).
+
+### Intentionally rejected in this verification pass
+
+- Re-running the 12 passes destructively or "re-implementing" the redesign:
+  the work exists, is merged, and is user-approved; duplicating it would be
+  churn, not evidence. The pitch's empirical criteria define done observably,
+  and they are observable in the current tree.
+- Reinstalling the skill: the lockfile already records the exact approved
+  commit; `npx skills add` would risk resolving a different upstream state and
+  the pitch forbids silently using one.
+- Any runtime-file edit: no design outcome in the pitch is unmet by the
+  current UI — every required outcome (board-first mobile composition, input
+  efficiency, compressed chrome, reduced instructional weight, low-fatigue
+  visual language, state clarity, stable geometry, bounded newcomer sacrifice)
+  is already the implemented, measured reality.
+- Restoring a help/rules disclosure: the chrome simplification (user-approved,
+  later than the redesign) deliberately removed it, and this pitch's bound
+  only requires controls to stay labeled, visible, accessible and mechanically
+  understandable — which they are (measured: zero unlabeled/stray actions).

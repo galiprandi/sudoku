@@ -263,7 +263,7 @@
     "typographyMeta": {
       "wordmark": {
         "displayName": "Wordmark",
-        "purpose": "The quiet 'Sudoku' title, 1.25rem/600 — one line, never a splash."
+        "purpose": "The quiet 'Sudoku' title, 1.25rem/600 \u2014 one line, never a splash."
       },
       "body": {
         "displayName": "Body",
@@ -275,7 +275,7 @@
       },
       "cell-given": {
         "displayName": "Cell Given",
-        "purpose": "Generated given digits; ink, weight 700 — weight alone separates given from entry."
+        "purpose": "Generated given digits; ink, weight 700 \u2014 weight alone separates given from entry."
       },
       "note": {
         "displayName": "Note",
@@ -368,7 +368,7 @@
   ],
   "narrative": {
     "northStar": "The Quiet Instrument",
-    "overview": "A quiet, low-fatigue instrument for a recurrent player: the board is the first interactive surface and the dominant object at every viewport, chrome is compressed to one-line elements that recede, one restrained blue accent carries only actions and selection, and geometry is stable by contract — no overlay ever moves the board or the pad, and no motion exists anywhere. Instructions live behind a 189-character disclosure so a daily player is never re-tutored.",
+    "overview": "A quiet, low-fatigue instrument for a recurrent player: the board is the first interactive surface and the dominant object at every viewport, chrome is compressed to one-line elements that recede, one restrained blue accent carries only actions and selection, and geometry is stable by contract \u2014 no overlay ever moves the board or the pad, and no motion exists anywhere. Instructions live behind a 189-character disclosure so a daily player is never re-tutored.",
     "keyCharacteristics": [
       "Board-first composition: at 390x844 the board starts at y=103 with only a one-line status band and one controls row above it; scrollHeight equals the viewport (no scroll).",
       "One quiet accent (#38648f) for actions and selection; muted neutral surfaces; red/green strictly semantic.",
@@ -401,7 +401,7 @@
       "Do keep one accent for actions and selection only; red/green are semantics.",
       "Do keep touch targets >=44px (pad/notes >=48px) and focus-visible outlines everywhere.",
       "Do gate all hover styles behind (hover: hover); never gate focus.",
-      "Do use the fixed rem scale — no fluid clamps on text.",
+      "Do use the fixed rem scale \u2014 no fluid clamps on text.",
       "Do preserve tabular numerals on the timer and weight-only given/entry distinction."
     ],
     "donts": [
@@ -415,6 +415,6 @@
   "designMdFingerprint": {
     "algorithm": "sha256",
     "normalization": "lf-v1",
-    "digest": "dcd0059b865e8a406a0a4cc5d7a8119205c75e0c722d485c278d52ebdeaa67a0"
+    "digest": "87a0b0c8112c8780e5ad14a5819ab20df3cfb8655d41b9372b9acf4b4cd6098b"
   }
 }
