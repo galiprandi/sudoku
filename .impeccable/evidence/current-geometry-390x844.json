@@ -1,0 +1,81 @@
+{
+  "viewportW": 390,
+  "viewportH": 844,
+  "scrollHeight": 844,
+  "header": {
+    "x": 12,
+    "y": 12,
+    "w": 366,
+    "h": 23,
+    "bottom": 35,
+    "hidden": false
+  },
+  "board": {
+    "x": 12,
+    "y": 47,
+    "w": 366,
+    "h": 366,
+    "bottom": 413,
+    "hidden": false
+  },
+  "message": {
+    "x": 12,
+    "y": 421,
+    "w": 366,
+    "h": 22.8,
+    "bottom": 443.8,
+    "hidden": false
+  },
+  "pad": {
+    "x": 12,
+    "y": 451.8,
+    "w": 366,
+    "h": 216,
+    "bottom": 667.8,
+    "hidden": false
+  },
+  "notesToggle": {
+    "x": 261.3,
+    "y": 619.8,
+    "w": 116.7,
+    "h": 48,
+    "bottom": 667.8,
+    "hidden": false
+  },
+  "erase": {
+    "x": 12,
+    "y": 619.8,
+    "w": 241.3,
+    "h": 48,
+    "bottom": 667.8,
+    "hidden": false
+  },
+  "picker": {
+    "x": 0,
+    "y": 0,
+    "w": 0,
+    "h": 0,
+    "bottom": 0,
+    "hidden": true
+  },
+  "lossOverlay": {
+    "x": 0,
+    "y": 0,
+    "w": 0,
+    "h": 0,
+    "bottom": 0,
+    "hidden": true
+  },
+  "winSurface": {
+    "x": 0,
+    "y": 0,
+    "w": 0,
+    "h": 0,
+    "bottom": 0,
+    "hidden": true
+  },
+  "controlsRow": null,
+  "instructionFragmentsFound": [],
+  "actionableDuringPlay": [],
+  "tag": "390x844"
+}
