@@ -27,7 +27,7 @@ A **board-first instrument, not a tutorial page**: the board and input controls 
 
 ## Capabilities and Constraints
 
-Confirmed functionality that must survive any redesign unchanged: generated puzzles with difficulty selection (Easy/Medium/Hard/Expert/Master) and the new-game flow, notes (pencil marks) mode, mistake counting with a 3-mistake game over, elapsed timer, keyboard digit entry, on-screen number pad with erase, restart, smart highlighting (peers, same-number, conflicts), automatic erasure of a placed digit from the pencil notes of its peer cells, accessibility labels, and PWA/offline/cache-update behavior.
+Confirmed functionality that must survive any redesign unchanged: generated puzzles with difficulty selection (Easy/Medium/Hard/Expert/Master) and the new-game flow, notes (pencil marks) mode, mistake counting with a 3-mistake game over, elapsed timer, keyboard digit entry, on-screen number pad with erase, restart, smart highlighting (peers, same-number, conflicts), automatic erasure of a placed digit from the pencil notes of its peer cells, accessibility labels, and PWA/offline/cache-update behavior. The endgame is an earned-moment experience within the quiet-instrument aesthetic: a solved game runs a one-time cascade wave across the board, shows a celebration headline (elapsed time as hero, difficulty line, performance verdict), fires a modest one-shot confetti burst in the existing palette, and vibrates once where the API exists; a lost game sweeps the third mistaken cell before the overlay opens with a factual, humane summary. All endgame motion is compositor-only, sub-second, one-shot, and fully instant/disabled under prefers-reduced-motion; copy stays quiet and factual (no exclamation marks, no emoji).
 
 Confirmed constraints:
 
@@ -37,7 +37,7 @@ Confirmed constraints:
 - No new gameplay features (no persistence, undo/redo, auto-notes, hints, statistics, or architecture restructuring).
 - Static web app: no framework, bundler, npm dependency, external font, external image, or network-loaded runtime asset may be introduced. Runtime changes are confined to the existing deployed files (`index.html`, `style.css`, `app.js`, `puzzle.js`, `service-worker.js`, `manifest.json`, existing icons).
 - `./validate.sh` must pass; the deployment artifact contract and service-worker update/offline behavior must not regress.
-- No motion/animation/delight effects that would tire over repeated use; controls must not move around as state changes.
+- No motion/animation/delight effects during play that would tire over repeated use; controls must not move around as state changes. The one sanctioned exception is the endgame earned-moment experience (win cascade, confetti, loss sweep), bound by strict motion rules: compositor-only properties, sub-second one-shot durations, full instant disablement under prefers-reduced-motion.
 
 ## Brand Commitments
 
