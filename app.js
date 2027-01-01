@@ -160,6 +160,13 @@ const winNewGameButton = document.getElementById("win-new-game-button");
 const winShareResultButton = document.getElementById("win-share-result");
 const winShareAppButton = document.getElementById("win-share-app");
 const winShareStatusElement = document.getElementById("win-share-status");
+const controlNewGameButton = document.getElementById("control-new-game");
+const controlRestartButton = document.getElementById("control-restart");
+const controlPauseButton = document.getElementById("control-pause");
+const controlShareButton = document.getElementById("control-share");
+const playShareStatusElement = document.getElementById("play-share-status");
+const pauseOverlay = document.getElementById("pause-overlay");
+const pauseResumeButton = document.getElementById("pause-resume");
 
 // First-time players start at Medium; the difficulty chosen for a new game
 // is remembered so the next picker opens with it preselected.
@@ -355,10 +362,13 @@ let elapsedSeconds = 0;
 let boardLocked = false;
 let wasGameLost = false;
 let wasSolved = false;
-// The endgame control whose click opened the difficulty picker, so Cancel
-// can hand focus back to it (the picker is only ever opened from endgame
-// surfaces — there is no configuration chrome during play).
+// The control whose click opened the difficulty picker, so Cancel
+// can hand focus back to it (any of the new-game triggers — endgame
+// surfaces or the play-time control row).
 let difficultyPickerTrigger = null;
+// Whether the game is paused (pause overlay visible). While paused all
+// board and pad input is ignored and the timer is frozen.
+let gamePaused = false;
 
 // Accessing window.localStorage itself can throw (disabled storage); this
 // helper degrades that to "no persistence" once per session.
@@ -396,7 +406,10 @@ function performSave() {
         values: entries,
         candidates,
         mistakeCount,
-        elapsedSeconds,
+        // Persist the full current elapsed time, including any stretch
+        // still anchored in timerStartedAt, so a reload never loses the
+        // visible-accruing seconds between the 5-second piggyback writes.
+        elapsedSeconds: currentElapsedSeconds(),
         difficulty: currentDifficulty
     }));
 }
@@ -409,15 +422,15 @@ function scheduleSave() {
 }
 
 function formatElapsedTime(totalSeconds) {
-    const minutes = Math.floor(totalSeconds / 60);
-    const seconds = totalSeconds % 60;
+    // Elapsed time is tracked as a fractional float (sub-second accrual);
+    // floor to whole seconds so display and share texts show integer mm:ss.
+    const wholeSeconds = Math.floor(totalSeconds);
+    const minutes = Math.floor(wholeSeconds / 60);
+    const seconds = wholeSeconds % 60;
     return `${String(minutes).padStart(2, "0")}:${String(seconds).padStart(2, "0")}`;
 }
 
 function updateTimerDisplay() {
-    if (timerStartedAt !== null) {
-        elapsedSeconds = Math.floor((Date.now() - timerStartedAt) / 1000);
-    }
     timerElement.textContent = formatElapsedTime(elapsedSeconds);
     // The clock's own mutations are too frequent to persist one-to-one:
     // save elapsed time at most once per 5 seconds.
@@ -426,28 +439,69 @@ function updateTimerDisplay() {
     }
 }
 
+// The clock is an accumulation model: elapsedSeconds counts only time
+// that passed while the window was visible and the game unpaused.
+// timerStartedAt is the anchor for the currently accruing stretch; it is
+// null whenever no accrual happens (paused, hidden tab, or game over).
+// Pause and tab-hiding both funnel into pauseTimerAccrual/resumeTimerAccrual,
+// so paused + hidden can never double-count or lose time.
+function pauseTimerAccrual() {
+    if (!timerHasStarted || timerStartedAt === null) {
+        return;
+    }
+    // Fractional seconds survive the handoff between stretches so repeated
+    // pause/hidden cycles never lose time; only the display floors.
+    elapsedSeconds += (Date.now() - timerStartedAt) / 1000;
+    timerStartedAt = null;
+    updateTimerDisplay();
+}
+
+function resumeTimerAccrual() {
+    if (!timerHasStarted || timerStartedAt !== null || gamePaused || document.hidden) {
+        return;
+    }
+    timerStartedAt = Date.now();
+}
+
+function timerTick() {
+    if (timerStartedAt === null) {
+        return;
+    }
+    const elapsed = elapsedSeconds + (Date.now() - timerStartedAt) / 1000;
+    timerElement.textContent = formatElapsedTime(elapsed);
+}
+
+function currentElapsedSeconds() {
+    if (timerStartedAt === null) {
+        return elapsedSeconds;
+    }
+    return elapsedSeconds + (Date.now() - timerStartedAt) / 1000;
+}
+
 function startTimer() {
     if (timerHasStarted) {
         return;
     }
 
     timerHasStarted = true;
-    // Offset by any already-elapsed seconds so a restored game resumes its
-    // clock instead of restarting it (zero for a fresh game).
-    timerStartedAt = Date.now() - elapsedSeconds * 1000;
+    // elapsedSeconds may already carry a restored game's time (zero for a
+    // fresh game), so the clock resumes rather than restarting. The anchor
+    // is set through resumeTimerAccrual so visibility and pause gating
+    // apply from the very first stretch.
+    timerStartedAt = null;
+    resumeTimerAccrual();
     updateTimerDisplay();
-    timerIntervalId = setInterval(updateTimerDisplay, 1000);
+    timerIntervalId = setInterval(timerTick, 1000);
 }
 
 function stopTimer() {
-    if (timerStartedAt === null) {
-        return;
+    // Terminal stop (game over or solved): accrue the visible stretch into
+    // elapsedSeconds, drop the anchor, and stop the interval entirely.
+    pauseTimerAccrual();
+    if (timerIntervalId !== null) {
+        clearInterval(timerIntervalId);
+        timerIntervalId = null;
     }
-
-    updateTimerDisplay();
-    clearInterval(timerIntervalId);
-    timerIntervalId = null;
-    timerStartedAt = null;
 }
 
 function resetTimer() {
@@ -461,6 +515,19 @@ function resetTimer() {
     elapsedSeconds = 0;
     updateTimerDisplay();
 }
+
+// Page Visibility gating: elapsed time only accrues while the window is
+// visible. Hiding the tab freezes accumulation exactly like a pause
+// (without touching game state); returning visible restarts the anchor.
+// This composes with pause because resumeTimerAccrual re-checks both
+// conditions — paused + hidden never double-counts or loses time.
+document.addEventListener("visibilitychange", () => {
+    if (document.hidden) {
+        pauseTimerAccrual();
+    } else {
+        resumeTimerAccrual();
+    }
+});
 
 function isGiven(index) {
     const row = Math.floor(index / 9);
@@ -481,6 +548,9 @@ function solutionValue(index) {
 }
 
 function selectCell(index) {
+    if (gamePaused) {
+        return;
+    }
     selectedIndex = index;
     render();
 }
@@ -490,7 +560,7 @@ function candidateValues(index) {
 }
 
 function toggleCandidate(index, digit) {
-    if (boardLocked || isGiven(index) || cellValue(index) !== 0) {
+    if (boardLocked || gamePaused || isGiven(index) || cellValue(index) !== 0) {
         return;
     }
 
@@ -528,6 +598,9 @@ function clearAllCandidates() {
 }
 
 function toggleNotesMode() {
+    if (gamePaused) {
+        return;
+    }
     notesMode = !notesMode;
     render();
 }
@@ -715,7 +788,7 @@ function render() {
 }
 
 function enterDigit(digit) {
-    if (boardLocked || selectedIndex === null || isGiven(selectedIndex)) {
+    if (boardLocked || gamePaused || selectedIndex === null || isGiven(selectedIndex)) {
         return;
     }
 
@@ -745,7 +818,7 @@ function enterDigit(digit) {
 }
 
 function clearEntry() {
-    if (boardLocked || selectedIndex === null || isGiven(selectedIndex)) {
+    if (boardLocked || gamePaused || selectedIndex === null || isGiven(selectedIndex)) {
         return;
     }
 
@@ -758,6 +831,12 @@ function clearEntry() {
 }
 
 function handleKeydown(event) {
+    if (gamePaused) {
+        // While paused all board input is ignored (the overlay owns input).
+        event.preventDefault();
+        return;
+    }
+
     if (/^[1-9]$/.test(event.key)) {
         event.preventDefault();
         enterDigit(Number(event.key));
@@ -856,8 +935,15 @@ function resetGameState() {
     boardLocked = false;
     wasGameLost = false;
     wasSolved = false;
+    // A fresh or restarted puzzle is never paused: clear any leftover pause
+    // state quietly (no focus movement — focus is owned by the callers).
+    gamePaused = false;
+    pauseOverlay.hidden = true;
+    controlPauseButton.classList.remove("control-button--active");
+    controlPauseButton.setAttribute("aria-pressed", "false");
     writeShareStatus(lossShareStatusElement, "");
     writeShareStatus(winShareStatusElement, "");
+    writeShareStatus(playShareStatusElement, "");
     resetTimer();
 }
 
@@ -925,7 +1011,7 @@ function resultShareText() {
     const now = new Date();
     // Short zero-padded calendar date of the share moment (local time).
     const date = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
-    return `Sudoku — ${difficultyName} — ${currentGivensCount} givens — ${outcome} — ${formatElapsedTime(elapsedSeconds)} — ${date}`;
+    return `Sudoku — ${difficultyName} — ${currentGivensCount} givens — ${outcome} — ${formatElapsedTime(currentElapsedSeconds())} — ${date}`;
 }
 
 function appShareUrl() {
@@ -975,6 +1061,24 @@ function shareResult(statusElement) {
     });
 }
 
+// Mid-game share payload: quiet progress text, same offline delivery path
+// (Web Share API, clipboard fallback, silent degradation in the status line).
+function progressShareText() {
+    const difficultyName = DIFFICULTY_DISPLAY_NAMES[currentDifficulty] || currentDifficulty;
+    return `Sudoku — ${difficultyName} — In progress — ${formatElapsedTime(currentElapsedSeconds())}`;
+}
+
+// The single Share control shares progress and app together: the payload
+// carries the progress text plus the app URL, so one quiet affordance
+// offers both without adding a second button to the control row.
+function shareProgress(statusElement) {
+    return deliverShare(statusElement, {
+        title: "Sudoku",
+        text: progressShareText(),
+        url: appShareUrl()
+    });
+}
+
 function shareApp(statusElement) {
     return deliverShare(statusElement, {
         title: "Sudoku",
@@ -1014,9 +1118,10 @@ function dismissDifficultyPicker() {
     difficultyPickerTrigger = null;
 }
 
-// New games begin only where a game has just ended: the trigger is always
-// an endgame-surface button (loss overlay or win surface). Nothing in the
-// play-time chrome can start or reconfigure a game.
+// New games begin from the endgame surfaces (loss overlay, win surface)
+// or from the always-available play-time control row. Mid-game selection
+// of a difficulty discards the in-progress game without confirmation;
+// Cancel aborts with no game change.
 function handleNewGameClick(event) {
     openDifficultyPicker(event.currentTarget);
 }
@@ -1121,6 +1226,71 @@ document.addEventListener("click", (event) => {
     dismissDifficultyPicker();
 });
 boardElement.addEventListener("keydown", handleKeydown);
+
+// Pause: a floating overlay following the loss-overlay pattern — non-modal,
+// no focus trap. The board is visually obscured so play cannot continue;
+// mistakes count and board state remain intact, and the timer stops. All
+// pad and board input is ignored while paused (guards in enterDigit,
+// clearEntry, toggleCandidate, toggleNotesMode, selectCell, and the
+// arrow-key handler below). Resume via the Resume button or the P key.
+function pauseGame() {
+    if (gamePaused || gameLost || isSolved()) {
+        return;
+    }
+    gamePaused = true;
+    pauseTimerAccrual();
+    pauseOverlay.hidden = false;
+    controlPauseButton.classList.add("control-button--active");
+    controlPauseButton.setAttribute("aria-pressed", "true");
+    pauseResumeButton.focus();
+}
+
+function resumeGame() {
+    if (!gamePaused) {
+        return;
+    }
+    gamePaused = false;
+    pauseOverlay.hidden = true;
+    controlPauseButton.classList.remove("control-button--active");
+    controlPauseButton.setAttribute("aria-pressed", "false");
+    resumeTimerAccrual();
+    controlPauseButton.focus();
+}
+
+function togglePause() {
+    if (gamePaused) {
+        resumeGame();
+    } else {
+        pauseGame();
+    }
+}
+
+controlPauseButton.setAttribute("aria-pressed", "false");
+
+controlPauseButton.addEventListener("click", togglePause);
+pauseResumeButton.addEventListener("click", resumeGame);
+
+controlRestartButton.addEventListener("click", () => {
+    // Mid-game restart: restarts the current puzzle immediately, no
+    // confirmation (resetGameState also clears any leftover pause state).
+    restartGame();
+});
+
+controlNewGameButton.addEventListener("click", handleNewGameClick);
+
+controlShareButton.addEventListener("click", () => {
+    shareProgress(playShareStatusElement);
+});
+
+// P toggles pause from anywhere (except when typing focus is inside the
+// difficulty picker, where Escape flow owns the keyboard).
+document.addEventListener("keydown", (event) => {
+    if ((event.key === "p" || event.key === "P") && difficultyPicker.hidden) {
+        event.preventDefault();
+        togglePause();
+    }
+});
+
 
 // Restore a saved in-progress game into the live state. Everything here is
 // already validated by readSavedGame; what cannot be validated (a lost game,
