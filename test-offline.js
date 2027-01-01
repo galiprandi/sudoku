@@ -240,9 +240,204 @@ function typeKey(key) {
     })()`;
 }
 
+
+// ---- Persistence unit tests ------------------------------------------------
+// The persistence layer in app.js is a deliberately self-contained pure
+// block (between the "Game-state persistence" markers). It is extracted
+// here and exercised against a mock of window.localStorage — no browser
+// needed — covering the serialization round-trip, the invalid-schema
+// discard path, the solved-state clearing, and the givens-consistency
+// validation.
+
+function loadPersistenceModule() {
+    const source = fs.readFileSync(path.join(ROOT, "app.js"), "utf8");
+    const startMarker = "// ---- Game-state persistence";
+    const endMarker = "// ---- End of game-state persistence";
+    const start = source.indexOf(startMarker);
+    const end = source.indexOf(endMarker);
+    if (start === -1 || end === -1) {
+        throw new Error("persistence block markers not found in app.js");
+    }
+    const block = source.slice(start, end);
+    const factory = new Function(`${block}
+        return { GAME_STORAGE_KEY, GAME_SCHEMA_VERSION, DIFFICULTY_DISPLAY_NAMES,
+            isValidSavedGame, snapshotGameState, writeSavedGame, readSavedGame, clearSavedGame };`);
+    return factory();
+}
+
+function mockStorage(behavior = {}) {
+    const map = new Map();
+    return {
+        data: map,
+        getItem(key) {
+            if (behavior.throwOnRead) throw new Error("storage blocked");
+            return map.has(key) ? map.get(key) : null;
+        },
+        setItem(key, value) {
+            if (behavior.throwOnWrite) throw new Error("quota exceeded");
+            map.set(key, String(value));
+        },
+        removeItem(key) {
+            if (behavior.throwOnWrite) throw new Error("storage blocked");
+            map.delete(key);
+        },
+        clear() { map.clear(); }
+    };
+}
+
+function sampleGameState() {
+    // A real puzzle fragment: givens in the puzzle, partial progress in
+    // values, candidates as Sets (as the live game holds them).
+    const solution = [
+        [5, 3, 4, 6, 7, 8, 9, 1, 2],
+        [6, 7, 2, 1, 9, 5, 3, 4, 8],
+        [1, 9, 8, 3, 4, 2, 5, 6, 7],
+        [8, 5, 9, 7, 6, 1, 4, 2, 3],
+        [4, 2, 6, 8, 5, 3, 7, 9, 1],
+        [7, 1, 3, 9, 2, 4, 8, 5, 6],
+        [9, 6, 1, 5, 3, 7, 2, 8, 4],
+        [2, 8, 7, 4, 1, 9, 6, 3, 5],
+        [3, 4, 5, 2, 8, 6, 1, 7, 9]
+    ];
+    const puzzle = solution.map((row) => row.slice());
+    // Carve out most cells, keeping a sparse set of givens.
+    for (let row = 0; row < 9; row += 1) {
+        for (let column = 0; column < 9; column += 1) {
+            if ((row * 9 + column) % 3 !== 0) {
+                puzzle[row][column] = 0;
+            }
+        }
+    }
+    const values = puzzle.map((row) => row.slice());
+    values[0][1] = 3; // one correct user entry
+    const candidates = Array.from({ length: 81 }, () => new Set());
+    candidates[1] = new Set([2, 3, 7]);
+    candidates[4] = new Set([9]);
+    return { puzzle, solution, values, candidates, mistakeCount: 1, elapsedSeconds: 95, difficulty: "hard" };
+}
+
+function runPersistenceUnitTests() {
+    console.log("\n== Persistence unit tests (mock localStorage, no browser) ==");
+    const persistence = loadPersistenceModule();
+    const {
+        GAME_STORAGE_KEY, GAME_SCHEMA_VERSION,
+        snapshotGameState, writeSavedGame, readSavedGame, clearSavedGame
+    } = persistence;
+
+    // -- Round-trip ---------------------------------------------------------
+    const storage = mockStorage();
+    const state = sampleGameState();
+    writeSavedGame(storage, snapshotGameState(state));
+    const restored = readSavedGame(storage);
+    check("unit: round-trip restores puzzle, solution, values, difficulty",
+        restored !== null
+        && JSON.stringify(restored.puzzle) === JSON.stringify(state.puzzle)
+        && JSON.stringify(restored.solution) === JSON.stringify(state.solution)
+        && JSON.stringify(restored.values) === JSON.stringify(state.values)
+        && restored.difficulty === "hard");
+    check("unit: round-trip restores mistake count and elapsed time",
+        restored !== null && restored.mistakeCount === 1 && restored.elapsedSeconds === 95);
+    check("unit: round-trip restores candidates as sorted digit arrays",
+        restored !== null
+        && JSON.stringify(restored.candidates[1]) === JSON.stringify([2, 3, 7])
+        && JSON.stringify(restored.candidates[4]) === JSON.stringify([9])
+        && restored.candidates.length === 81);
+    check("unit: round-trip carries the schema version",
+        restored !== null && restored.version === GAME_SCHEMA_VERSION);
+    check("unit: save uses the single documented key",
+        storage.data.has(GAME_STORAGE_KEY) && GAME_STORAGE_KEY === "sudoku.game");
+
+    // -- Invalid-schema / invalid-shape discard ------------------------------
+    const wrongVersion = mockStorage();
+    const tamperedVersion = snapshotGameState(state);
+    tamperedVersion.version = GAME_SCHEMA_VERSION + 1;
+    writeSavedGame(wrongVersion, tamperedVersion);
+    check("unit: a mismatched schema version is discarded",
+        readSavedGame(wrongVersion) === null);
+
+    const wrongShape = mockStorage();
+    const tamperedGrid = snapshotGameState(state);
+    tamperedGrid.values = tamperedGrid.values.slice(0, 8);
+    writeSavedGame(wrongShape, tamperedGrid);
+    check("unit: a non-9x9 values grid is discarded", readSavedGame(wrongShape) === null);
+
+    const wrongDifficulty = mockStorage();
+    const tamperedDifficulty = snapshotGameState(state);
+    tamperedDifficulty.difficulty = "impossible";
+    writeSavedGame(wrongDifficulty, tamperedDifficulty);
+    check("unit: an unknown difficulty is discarded", readSavedGame(wrongDifficulty) === null);
+
+    const corrupted = mockStorage();
+    corrupted.setItem(GAME_STORAGE_KEY, "{not json");
+    check("unit: corrupted JSON is discarded silently", readSavedGame(corrupted) === null);
+
+    const empty = mockStorage();
+    check("unit: a missing save yields null (fresh-game fall-through)",
+        readSavedGame(empty) === null);
+
+    // -- Givens consistency ---------------------------------------------------
+    const inconsistent = mockStorage();
+    const tamperedGivens = snapshotGameState(state);
+    // Overwrite a given cell with a different user digit.
+    const givenRow = 0;
+    const givenColumn = 0; // (0,0) is a given in sampleGameState
+    tamperedGivens.values[givenRow][givenColumn] =
+        tamperedGivens.puzzle[givenRow][givenColumn] === 9 ? 1 : tamperedGivens.puzzle[givenRow][givenColumn] + 1;
+    writeSavedGame(inconsistent, tamperedGivens);
+    check("unit: values inconsistent with puzzle givens are discarded",
+        readSavedGame(inconsistent) === null);
+
+    // -- Solved-state clearing ------------------------------------------------
+    const solvedState = sampleGameState();
+    solvedState.values = solvedState.solution.map((row) => row.slice());
+    const solvedStorage = mockStorage();
+    writeSavedGame(solvedStorage, snapshotGameState(solvedState));
+    check("unit: a fully solved board never validates for restore",
+        readSavedGame(solvedStorage) === null);
+    writeSavedGame(solvedStorage, snapshotGameState(state));
+    clearSavedGame(solvedStorage);
+    check("unit: clearing removes the saved object entirely",
+        solvedStorage.data.has(GAME_STORAGE_KEY) === false && readSavedGame(solvedStorage) === null);
+
+    // -- Lost-game discard ------------------------------------------------------
+    const lostState = sampleGameState();
+    lostState.mistakeCount = 3;
+    const lostStorage = mockStorage();
+    writeSavedGame(lostStorage, snapshotGameState(lostState));
+    check("unit: a lost game (mistake count at the limit) never restores",
+        readSavedGame(lostStorage) === null);
+
+    // -- Silent degradation ------------------------------------------------------
+    const blockedWrite = mockStorage({ throwOnWrite: true });
+    let writeThrew = false;
+    try {
+        writeSavedGame(blockedWrite, snapshotGameState(state));
+        clearSavedGame(blockedWrite);
+    } catch (error) {
+        writeThrew = true;
+    }
+    check("unit: storage write/clear failures degrade silently (no throw)", writeThrew === false);
+
+    const blockedRead = mockStorage({ throwOnRead: true });
+    let readThrew = false;
+    let blockedResult = "unset";
+    try {
+        blockedResult = readSavedGame(blockedRead);
+    } catch (error) {
+        readThrew = true;
+    }
+    check("unit: storage read failures degrade silently to a fresh game",
+        readThrew === false && blockedResult === null);
+
+    const noStorage = { undefinedStorage: true };
+    check("unit: absent storage object degrades silently",
+        readSavedGame(null) === null && readSavedGame(undefined) === null);
+}
+
 // ---- Main ------------------------------------------------------------------
 
 async function main() {
+    runPersistenceUnitTests();
     fs.mkdirSync(SHOT_DIR, { recursive: true });
     const chromiumBinary = process.argv.includes("--chromium")
         ? process.argv[process.argv.indexOf("--chromium") + 1]
@@ -308,6 +503,19 @@ async function main() {
             await evaluate(cdp, sessionId, `["loss-share-result","loss-share-app","win-share-result","win-share-app"].every((id) => document.getElementById(id).offsetParent === null)`) === true);
         check("difficulty label is passive text (not a control)",
             await evaluate(cdp, sessionId, `(() => { const el = document.getElementById("difficulty-label"); return el.tagName === "SPAN" && el.querySelector("button") === null; })()`) === true);
+
+        // Persistence: a fresh game's state is written under the single key
+        // once the debounce settles.
+        await new Promise((resolve) => setTimeout(resolve, 400));
+        check("in-progress game persisted under the single sudoku.game key",
+            await evaluate(cdp, sessionId, `(() => {
+                const raw = window.localStorage.getItem("sudoku.game");
+                if (!raw) return false;
+                const parsed = JSON.parse(raw);
+                return parsed.version === 1 && parsed.difficulty === "medium"
+                    && Array.isArray(parsed.puzzle) && parsed.puzzle.length === 9
+                    && Array.isArray(parsed.candidates) && parsed.candidates.length === 81;
+            })()`) === true);
 
         const mobileLayout = await evaluate(cdp, sessionId, `(() => {
             const board = document.getElementById("board").getBoundingClientRect();
@@ -623,8 +831,17 @@ async function main() {
         }, sessionId);
         server.close();
         console.log("      (static server killed; network emulated offline)");
+        const saveBeforeReload = JSON.parse(await evaluate(cdp, sessionId, `window.localStorage.getItem("sudoku.game")`));
+        const puzzleBeforeReload = JSON.stringify(saveBeforeReload.puzzle);
+        const filledBeforeReload = JSON.stringify(saveBeforeReload.values);
         await navigate(cdp, sessionId, `${origin}/`);
         await waitFor(cdp, sessionId, "offline board rebuilt", `document.querySelectorAll(".cell").length === 81 && document.readyState === "complete"`);
+        check("offline reload: in-progress game restored (same puzzle, not regenerated)",
+            await evaluate(cdp, sessionId, `JSON.stringify(JSON.parse(window.localStorage.getItem("sudoku.game")).puzzle)`) === puzzleBeforeReload);
+        check("offline reload: user entries restored exactly as left",
+            await evaluate(cdp, sessionId, `JSON.stringify(JSON.parse(window.localStorage.getItem("sudoku.game")).values)`) === filledBeforeReload);
+        check("offline reload: restored game is mid-play (no endgame surface)",
+            await evaluate(cdp, sessionId, `document.getElementById("loss-overlay").hidden && document.getElementById("win-surface").hidden`) === true);
         check("offline reload: app shell served from the service worker cache",
             await evaluate(cdp, sessionId, `document.querySelectorAll(".cell").length === 81 && !!document.getElementById("notes-toggle")`) === true);
         check("offline reload: remembered difficulty restored",
@@ -710,6 +927,12 @@ async function main() {
             && winLayout.winBottom <= 844 && winLayout.padBottom <= 844,
             JSON.stringify(winLayout));
         await shot("05-offline-win-surface.png");
+
+        check("solving clears the saved game (a solved board never restores)",
+            await evaluate(cdp, sessionId, `window.localStorage.getItem("sudoku.game")`) === null);
+        await new Promise((resolve) => setTimeout(resolve, 400));
+        check("solved save stays cleared after the debounce settles",
+            await evaluate(cdp, sessionId, `window.localStorage.getItem("sudoku.game")`) === null);
 
         await evaluate(cdp, sessionId, `document.getElementById("win-share-result").click()`);
         await new Promise((resolve) => setTimeout(resolve, 250));
