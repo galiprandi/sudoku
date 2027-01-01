@@ -398,11 +398,12 @@ function enterDigit(digit) {
     const column = selectedIndex % 9;
     entries[row][column] = digit;
     clearCandidates(selectedIndex);
-    clearPeerCandidates(selectedIndex, digit);
 
     if (digit !== solutionValue(selectedIndex)) {
         mistakeCount += 1;
         gameLost = mistakeCount >= MISTAKE_LIMIT;
+    } else {
+        clearPeerCandidates(selectedIndex, digit);
     }
 
     render();
