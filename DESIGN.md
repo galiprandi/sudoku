@@ -172,7 +172,7 @@ A restrained neutral system, muted surfaces, one accent for actions and selectio
 - **Passive difficulty word** (500, 0.8rem, ink-muted): the only configuration echo during play.
 - **Body/labels** (400–600, 0.7–1rem): status band copy, controls, pad labels, share-status copy.
 - **Cell digits** (fixed 1.75rem; entries 600, givens 700): weight alone distinguishes given from entry.
-- **Notes pencil marks** (600, 0.7rem = 11.2px) fill the full cell box in a 3×3 grid; the **notes control** is deliberately quieter still (500, 0.8rem). Placing a digit in a cell automatically erases that digit from the pencil notes of every empty peer cell (same row, column, or 3×3 box) — bookkeeping only: never a mistake, never a focus or geometry change, given cells untouched.
+- **Notes pencil marks** (600, 0.7rem = 11.2px) fill the full cell box in a 3×3 grid; the **notes control** is deliberately quieter still (500, 0.8rem). Placing a digit in a cell automatically erases that digit from the pencil notes of every empty peer cell (same row, column, or 3×3 box) — bookkeeping only: never a mistake, never a focus or geometry change, given cells untouched. On touch and pen, a **long-press (~450ms) on a pad digit** toggles that digit as a note on the selected empty cell directly — no notes-mode round trip, no focus movement, no geometry change, and the trailing click is suppressed so the press never also places the digit. Mouse and keyboard entry are unchanged.
 - **Status/timer** (600, 0.9rem; timer `tabular-nums`): mistakes, timer, messages; reserved-height message line.
 
 ## Layout
@@ -202,6 +202,11 @@ Flat by contract: zero shadows, zero glows. Depth is expressed only by tonal sep
 
 **Number pad** — 3-column grid, 8px gaps, keypad order 1-9 top-left. Erase spans two columns ("Erase", labeled); the notes control fills the final slot, demoted to a quiet secondary: borderless, transparent, muted ink, 0.8rem — visually clearly below the digit keys while keeping the same 48px target and the same slot. Its state is a constant word label ("Notes") plus `aria-pressed` plus a quiet tint (accent-deep on accent-tint when on); toggling changes no geometry. Every button ≥48px. Hover tints are pointer-gated (`@media (hover:hover)`); focus-visible is never gated (the notes control gets a real outline since it has no fill).
 
+**Touch interaction layer** — invisible by design; nothing in the chrome reveals it.
+- **Long-press pencilling:** on touch/pen only, holding a pad digit ~450ms (`LONG_PRESS_MS`, armed on `pointerdown`, cancelled on `pointerup`/`pointercancel`/`pointerleave`) toggles that digit as a pencil note on the selected empty, non-given cell. The gesture never enters notes mode, never moves focus, never changes geometry, and its trailing `click` is swallowed exactly once so the press never double-acts as a placement. A quick tap cancels the timer before it elapses and keeps the exact legacy behavior. Mouse `pointerdown` never arms the timer; keyboard activation emits no pointer events at all — both paths are byte-for-byte unchanged.
+- **Haptics:** correct placement → `vibrate(10)` tick; a mistake → `vibrate(20)` buzz. The call is wrapped so browsers without `navigator.vibrate` (most desktops) degrade silently — haptics are a bonus, never a dependency.
+- **Zoom discipline:** `touch-action: manipulation` on the board container and every pad button suppresses double-tap zoom during fast play without disabling pinch zoom on the page.
+
 **Primary button** (loss-overlay Restart, win-surface New game) — 44px min-height, white on accent, radius 6, hover/focus accent-deep (pointer only). The loss overlay's New game is the outline variant (accent border on surface) so restart reads as the nearest continuation.
 
 **Endgame surfaces** — the only place configuration and sharing live.
@@ -223,6 +228,8 @@ Flat by contract: zero shadows, zero glows. Depth is expressed only by tonal sep
 - **Do** keep geometry stable: overlays never reflow; during play every state change happens in reserved space. The one in-flow insertion is the win surface at endgame, which yields the (inert) pad by a single row and never moves the board.
 - **Do** keep one accent for actions and selection only; red/green are semantics.
 - **Do** keep touch targets ≥44px (pad/notes ≥48px) and focus-visible outlines everywhere.
+- **Do** keep long-press pencilling touch/pen-only and chrome-invisible: no buttons, no icons, no hints; mouse and keyboard paths stay identical.
+- **Do** treat haptics as silent enhancement only — never gate gameplay on vibration support.
 - **Do** gate all hover styles behind `@media (hover:hover)`; never gate focus.
 - **Do** use the fixed rem scale — no fluid clamps on text.
 - **Do** preserve tabular numerals on the timer and weight-only given/entry distinction.

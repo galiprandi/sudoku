@@ -25,9 +25,17 @@ A **board-first instrument, not a tutorial page**: the board and input controls 
 - Repeated sessions: the same controls must be found in the same place every time; state changes must not move the layout.
 - Play happens without a network after first load (offline PWA behavior is preserved).
 
+## Touch Interaction Model
+
+Touch is the primary input of the primary scene, and it carries two expert-grade efficiencies that change no chrome:
+
+- **Long-press pencilling.** Pressing and holding a number-pad digit (~450ms) on a touch or pen pointer toggles that digit as a pencil note on the selected empty cell — without entering or leaving notes mode, without moving focus, and without placing the digit. A normal tap places the digit exactly as before; a long-press never also fires the tap. Mouse and keyboard interaction are completely unaffected.
+- **Quiet haptic confirmation.** A correct placement ticks (10ms); a mistake buzzes a beat longer (20ms). Haptics are pure enhancement: where `navigator.vibrate` is absent, play degrades silently — no error, no dependency.
+- **No zoom fighting.** Board and pad carry `touch-action: manipulation` so fast repeated tapping never triggers double-tap zoom; pinch zoom on the page is unaffected.
+
 ## Capabilities and Constraints
 
-Confirmed functionality that must survive any redesign unchanged: generated puzzles with difficulty selection (Easy/Medium/Hard/Expert/Master) and the new-game flow, notes (pencil marks) mode, mistake counting with a 3-mistake game over, elapsed timer, keyboard digit entry, on-screen number pad with erase, restart, smart highlighting (peers, same-number, conflicts), automatic erasure of a placed digit from the pencil notes of its peer cells, accessibility labels, and PWA/offline/cache-update behavior.
+Confirmed functionality that must survive any redesign unchanged: generated puzzles with difficulty selection (Easy/Medium/Hard/Expert/Master) and the new-game flow, notes (pencil marks) mode, mistake counting with a 3-mistake game over, elapsed timer, keyboard digit entry, on-screen number pad with erase, restart, smart highlighting (peers, same-number, conflicts), automatic erasure of a placed digit from the pencil notes of its peer cells, long-press note entry on the pad, quiet haptic confirmation, accessibility labels, and PWA/offline/cache-update behavior.
 
 Confirmed constraints:
 
