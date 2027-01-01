@@ -138,6 +138,9 @@ function clearSavedGame(storage) {
     }
 }
 // ---- End of game-state persistence ----------------------------------------
+// Long-press threshold for the pad note-toggle gesture: long enough that a
+// deliberate tap never trips it, short enough for fast expert play.
+const LONG_PRESS_MS = 450;
 
 const boardElement = document.getElementById("board");
 const messageElement = document.getElementById("message");
@@ -466,6 +469,20 @@ function toggleNotesMode() {
     render();
 }
 
+// Haptic feedback is a progressive enhancement: navigator.vibrate is
+// absent on most desktops and some mobile browsers, and the call itself
+// may throw in hardened contexts. Unsupported browsers degrade silently —
+// the game never depends on the buzz.
+function vibrate(pattern) {
+    try {
+        if (typeof navigator !== "undefined" && typeof navigator.vibrate === "function") {
+            navigator.vibrate(pattern);
+        }
+    } catch (error) {
+        // Silent degradation: haptics are a bonus, never a dependency.
+    }
+}
+
 function sharesUnitWith(firstIndex, secondIndex) {
     if (firstIndex === secondIndex) {
         return false;
@@ -670,8 +687,12 @@ function enterDigit(digit) {
     if (digit !== solutionValue(selectedIndex)) {
         mistakeCount += 1;
         gameLost = mistakeCount >= MISTAKE_LIMIT;
+        // A mistake is the more consequential signal: the longer buzz.
+        vibrate(20);
     } else {
         clearPeerCandidates(selectedIndex, digit);
+        // Successful placement: a short confirmation tick.
+        vibrate(10);
     }
 
     scheduleSave();
@@ -1001,8 +1022,56 @@ for (let digit = 1; digit <= 9; digit += 1) {
     countElement.setAttribute("aria-hidden", "true");
     padButton.append(digitElement, countElement);
 
+    // Long-press on a pad digit (touch/pen only) toggles that digit as a
+    // pencil note on the selected empty, non-given cell — without entering
+    // notes mode, without moving focus, and without placing the digit. A
+    // normal tap keeps its exact previous behavior: the press-and-release
+    // cancels the pending long-press before it elapses, so the click path
+    // below is the only thing that fires. Mouse and keyboard entry are
+    // untouched: mouse pointerdown never arms the timer and keyboard
+    // activation produces no pointer events at all.
+    let longPressTimer = null;
+    let longPressFired = false;
+
+    const cancelLongPress = () => {
+        if (longPressTimer !== null) {
+            clearTimeout(longPressTimer);
+            longPressTimer = null;
+        }
+    };
+
+    padButton.addEventListener("pointerdown", (event) => {
+        if (event.pointerType !== "touch" && event.pointerType !== "pen") {
+            return;
+        }
+        if (padButton.disabled) {
+            return;
+        }
+        longPressFired = false;
+        cancelLongPress();
+        longPressTimer = setTimeout(() => {
+            longPressTimer = null;
+            longPressFired = true;
+            // The long-press acts only where a note can exist: a selected,
+            // empty, non-given cell on a live board. Anything else is a
+            // no-op, mirroring toggleCandidate's own guards.
+            if (selectedIndex !== null && !boardLocked && !isGiven(selectedIndex) && cellValue(selectedIndex) === 0) {
+                // Pencilling is solving time too, exactly as in notes mode.
+                startTimer();
+                toggleCandidate(selectedIndex, digit);
+                render();
+            }
+        }, LONG_PRESS_MS);
+    });
+    padButton.addEventListener("pointerup", cancelLongPress);
+    padButton.addEventListener("pointercancel", cancelLongPress);
+    padButton.addEventListener("pointerleave", cancelLongPress);
+
+    // When a long-press already acted, the trailing click must not also
+    // place the digit — the flag suppresses exactly one click.
     padButton.addEventListener("click", () => {
-        enterDigit(digit);
+        if (!longPressFired) enterDigit(digit);
+        longPressFired = false;
         restoreCellFocus();
     });
     numberPadElement.appendChild(padButton);
