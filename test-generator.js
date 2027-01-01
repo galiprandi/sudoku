@@ -17,6 +17,7 @@ const {
     generatePuzzle,
     countSolutions,
     countGivens,
+    isSinglesSolvable,
     DIFFICULTY_BANDS,
 } = require("./puzzle");
 
@@ -116,6 +117,12 @@ for (const difficulty of Object.keys(DIFFICULTY_BANDS)) {
         const solutions = countSolutions(result.puzzle, 2);
         if (solutions !== 1) {
             fail(`${label}: expected exactly 1 solution, solver counted ${solutions}`);
+        }
+
+        // Master technique gate: the puzzle must not be solvable using only
+        // naked/hidden singles.
+        if (difficulty === "master" && isSinglesSolvable(result.puzzle)) {
+            fail(`${label}: master puzzle is solvable with singles alone; expected a technique beyond singles`);
         }
 
         // Variety check: seeds should not all collapse onto one puzzle.

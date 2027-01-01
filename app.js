@@ -28,7 +28,8 @@ const DIFFICULTY_DISPLAY_NAMES = {
     easy: "Easy",
     medium: "Medium",
     hard: "Hard",
-    expert: "Expert"
+    expert: "Expert",
+    master: "Master"
 };
 
 // First-time players start at Medium; the difficulty chosen for a new game
