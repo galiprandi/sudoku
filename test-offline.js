@@ -713,8 +713,11 @@ async function main() {
             confettiLive > 0 && confettiLive < 40, String(confettiLive));
         check("cascade delays are staggered outward (origin ring zero, wave reaches further cells later)",
             await evaluate(cdp, sessionId, `(() => {
-                const delays = Array.from(document.querySelectorAll(".cell--cascade")).map((cell) => Number((cell.style.getPropertyValue("--cascade-delay").match(/^(\\d+)ms$/) || [0, -1])[1]));
-                return delays.every((d) => d >= 0) && Math.min(...delays) === 0 && Math.max(...delays) <= 320 && new Set(delays).size > 1;
+                const rings = Array.from(document.querySelectorAll(".cell--cascade")).map((cell) => {
+                    const match = (Array.from(cell.classList).find((c) => c.startsWith("cell--cascade-ring-")) || "").match(/ring-(\\d)$/);
+                    return match ? Number(match[1]) : -1;
+                });
+                return rings.every((r) => r >= 0) && Math.min(...rings) === 0 && Math.max(...rings) <= 8 && new Set(rings).size > 1;
             })()`) === true);
         check("offline: win stays inline — no overlay, win surface visible",
             await evaluate(cdp, sessionId, `document.getElementById("win-surface").offsetParent !== null && document.getElementById("loss-overlay").hidden`) === true);

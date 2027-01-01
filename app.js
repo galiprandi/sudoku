@@ -200,7 +200,9 @@ function clearEndgameEffects() {
     for (const cell of cells) {
         cell.classList.remove("cell--cascade");
         cell.classList.remove("cell--loss-sweep");
-        cell.style.removeProperty("--cascade-delay");
+        for (let ring = 0; ring <= 8; ring += 1) {
+            cell.classList.remove(`cell--cascade-ring-${ring}`);
+        }
     }
     for (const piece of document.querySelectorAll(".confetti-piece")) {
         piece.remove();
@@ -220,13 +222,18 @@ function runWinCascade(originIndex) {
     }
     for (let index = 0; index < 81; index += 1) {
         const cell = cells[index];
-        cell.style.setProperty("--cascade-delay", `${cascadeDelayMs(index, originIndex)}ms`);
-        cell.classList.add("cell--cascade");
+        // The per-cell stagger is carried by ring classes whose delays are
+        // fixed in the stylesheet — highlighting stays class-driven, no
+        // inline style churn on board cells.
+        const ring = cascadeDelayMs(index, originIndex) / CASCADE_STEP_MS;
+        cell.classList.add("cell--cascade", `cell--cascade-ring-${ring}`);
     }
     setTimeout(() => {
         for (const cell of cells) {
             cell.classList.remove("cell--cascade");
-            cell.style.removeProperty("--cascade-delay");
+            for (let ring = 0; ring <= 8; ring += 1) {
+                cell.classList.remove(`cell--cascade-ring-${ring}`);
+            }
         }
     }, CASCADE_TOTAL_MS + 200);
 }
@@ -237,24 +244,19 @@ function spawnConfetti() {
     if (prefersReducedMotion()) {
         return;
     }
-    const anchor = winSurface.getBoundingClientRect();
-    const originX = anchor.left + anchor.width / 2;
-    const originY = Math.max(anchor.top, 0);
     const fragment = document.createDocumentFragment();
+    // All variance is encoded in per-piece data attributes interpreted by
+    // the stylesheet — the burst is deterministic per index, which keeps it
+    // modest, reproducible, and free of inline style churn. Pieces are
+    // absolutely positioned inside the win surface itself, so they spawn
+    // around it wherever it lays out (no geometry reads, no inline styles).
     for (let pieceIndex = 0; pieceIndex < CONFETTI_COUNT; pieceIndex += 1) {
         const piece = document.createElement("span");
-        piece.className = "confetti-piece";
+        piece.className = `confetti-piece confetti-piece--${pieceIndex}`;
         piece.setAttribute("aria-hidden", "true");
-        piece.style.background = CONFETTI_COLORS[pieceIndex % CONFETTI_COLORS.length];
-        piece.style.left = `${originX + (Math.random() - 0.5) * 40}px`;
-        piece.style.top = `${originY + (Math.random() - 0.5) * 12}px`;
-        piece.style.setProperty("--confetti-x", `${(Math.random() - 0.5) * 240}px`);
-        piece.style.setProperty("--confetti-y", `${90 + Math.random() * 110}px`);
-        piece.style.setProperty("--confetti-rot", `${(Math.random() - 0.5) * 420}deg`);
-        piece.style.setProperty("--confetti-delay", `${Math.floor(Math.random() * 120)}ms`);
         fragment.appendChild(piece);
     }
-    document.body.appendChild(fragment);
+    winSurface.appendChild(fragment);
     setTimeout(() => {
         for (const piece of document.querySelectorAll(".confetti-piece")) {
             piece.remove();
@@ -588,7 +590,10 @@ function render() {
     // Endgame surfaces track their states on every render, so they appear
     // exactly when a game ends, never on load, and never after a new game
     // has begun (gameLost/solved are both false again by then).
-    lossOverlay.hidden = !(gameLost && lossOverlayRevealed);
+    // The element follows the lost state on every render — hidden when the
+    // game is not lost, and additionally hidden during the one-time sweep
+    // beat before the reveal, so assistive tech and visibility always agree.
+    lossOverlay.hidden = !gameLost ? true : !lossOverlayRevealed;
     winSurface.hidden = !(solved && !gameLost);
 
     // On entering an end state, focus moves to the one recovery or next

@@ -691,6 +691,32 @@ noscript {
     }
 }
 
+/* The win surface adds the celebration headline block at endgame. On
+   viewports up to 850px the solved layout compacts everything BELOW the
+   board (status line, win-surface rhythm, pad density) so the whole endgame
+   scene stays exactly on one screen — while body padding, the header, and
+   the board itself keep their exact play-time metrics, so the board never
+   moves (measured: 390x844, scrollHeight 844, board top y=47 in both
+   states). */
+@media (max-height: 850px) {
+    body:has(.win-surface:not([hidden])) .status-message {
+        margin: var(--space-1) 0;
+    }
+
+    body:has(.win-surface:not([hidden])) .win-surface {
+        margin-bottom: var(--space-1);
+    }
+
+    body:has(.win-surface:not([hidden])) .number-pad {
+        gap: var(--space-1);
+    }
+
+    body:has(.win-surface:not([hidden])) .pad-button,
+    body:has(.win-surface:not([hidden])) .notes-toggle {
+        min-height: 44px;
+    }
+}
+
 /* Forced colors: the selected cell ring survives as a system outline. */
 @media (forced-colors: active) {
     .cell--selected {
@@ -716,7 +742,7 @@ noscript {
 
 .win-hero {
     flex-basis: 100%;
-    margin: 0 0 var(--space-2);
+    margin: 0 0 var(--space-1);
 }
 
 .win-time {
@@ -764,8 +790,20 @@ noscript {
     opacity: 0;
     pointer-events: none;
     animation: cell-cascade 320ms ease-out both;
-    animation-delay: var(--cascade-delay, 0ms);
 }
+
+/* The wave direction is carried by fixed ring classes: ring distance from
+   the last placed cell times the 40ms step. The furthest ring of a 9x9
+   board starts at 320ms; the wave is fully done at 640ms (< 900ms). */
+.cell--cascade-ring-0::after { animation-delay: 0ms; }
+.cell--cascade-ring-1::after { animation-delay: 40ms; }
+.cell--cascade-ring-2::after { animation-delay: 80ms; }
+.cell--cascade-ring-3::after { animation-delay: 120ms; }
+.cell--cascade-ring-4::after { animation-delay: 160ms; }
+.cell--cascade-ring-5::after { animation-delay: 200ms; }
+.cell--cascade-ring-6::after { animation-delay: 240ms; }
+.cell--cascade-ring-7::after { animation-delay: 280ms; }
+.cell--cascade-ring-8::after { animation-delay: 320ms; }
 
 @keyframes cell-cascade {
     0% {
@@ -807,18 +845,30 @@ noscript {
    existing accent and neutral tones only. position: fixed so nothing ever
    reflows; transform + opacity only; self-removing within 2 seconds. */
 .confetti-piece {
-    position: fixed;
+    position: absolute;
+    top: 0;
+    left: 50%;
     z-index: 25;
     width: 6px;
     height: 9px;
     border-radius: 1px;
     pointer-events: none;
     opacity: 1;
-    animation: confetti-fall 1500ms cubic-bezier(0.2, 0.6, 0.4, 1) forwards;
-    animation-delay: var(--confetti-delay, 0ms);
+    animation-duration: 1400ms;
+    animation-timing-function: cubic-bezier(0.2, 0.6, 0.4, 1);
+    animation-fill-mode: forwards;
 }
 
-@keyframes confetti-fall {
+/* Each of the 24 pieces is a fixed class: deterministic spread, fall,
+   rotation, start delay, and color — palette is the existing accent and
+   neutrals only, no new hues. Deterministic per index keeps the burst
+   modest, reproducible, and free of any inline style churn. */
+.confetti-piece--0 {
+    background: #38648f;
+    animation-delay: 0ms;
+}
+
+@keyframes confetti-fall--0 {
     0% {
         opacity: 1;
         transform: translate(0, 0) rotate(0deg);
@@ -828,9 +878,520 @@ noscript {
     }
     100% {
         opacity: 0;
-        transform: translate(var(--confetti-x, 0px), var(--confetti-y, 120px)) rotate(var(--confetti-rot, 180deg));
+        transform: translate(-108px, 95px) rotate(-180deg);
     }
 }
+
+.confetti-piece--0 {
+    animation-name: confetti-fall--0;
+}
+.confetti-piece--1 {
+    background: #2f5a85;
+    animation-delay: 5ms;
+}
+
+@keyframes confetti-fall--1 {
+    0% {
+        opacity: 1;
+        transform: translate(0, 0) rotate(0deg);
+    }
+    80% {
+        opacity: 1;
+    }
+    100% {
+        opacity: 0;
+        transform: translate(-84px, 130px) rotate(-113deg);
+    }
+}
+
+.confetti-piece--1 {
+    animation-name: confetti-fall--1;
+}
+.confetti-piece--2 {
+    background: #5a6472;
+    animation-delay: 10ms;
+}
+
+@keyframes confetti-fall--2 {
+    0% {
+        opacity: 1;
+        transform: translate(0, 0) rotate(0deg);
+    }
+    80% {
+        opacity: 1;
+    }
+    100% {
+        opacity: 0;
+        transform: translate(-60px, 165px) rotate(-46deg);
+    }
+}
+
+.confetti-piece--2 {
+    animation-name: confetti-fall--2;
+}
+.confetti-piece--3 {
+    background: #d3d8de;
+    animation-delay: 15ms;
+}
+
+@keyframes confetti-fall--3 {
+    0% {
+        opacity: 1;
+        transform: translate(0, 0) rotate(0deg);
+    }
+    80% {
+        opacity: 1;
+    }
+    100% {
+        opacity: 0;
+        transform: translate(-36px, 110px) rotate(21deg);
+    }
+}
+
+.confetti-piece--3 {
+    animation-name: confetti-fall--3;
+}
+.confetti-piece--4 {
+    background: #ccd9e8;
+    animation-delay: 20ms;
+}
+
+@keyframes confetti-fall--4 {
+    0% {
+        opacity: 1;
+        transform: translate(0, 0) rotate(0deg);
+    }
+    80% {
+        opacity: 1;
+    }
+    100% {
+        opacity: 0;
+        transform: translate(-18px, 145px) rotate(88deg);
+    }
+}
+
+.confetti-piece--4 {
+    animation-name: confetti-fall--4;
+}
+.confetti-piece--5 {
+    background: #38648f;
+    animation-delay: 25ms;
+}
+
+@keyframes confetti-fall--5 {
+    0% {
+        opacity: 1;
+        transform: translate(0, 0) rotate(0deg);
+    }
+    80% {
+        opacity: 1;
+    }
+    100% {
+        opacity: 0;
+        transform: translate(18px, 100px) rotate(155deg);
+    }
+}
+
+.confetti-piece--5 {
+    animation-name: confetti-fall--5;
+}
+.confetti-piece--6 {
+    background: #2f5a85;
+    animation-delay: 30ms;
+}
+
+@keyframes confetti-fall--6 {
+    0% {
+        opacity: 1;
+        transform: translate(0, 0) rotate(0deg);
+    }
+    80% {
+        opacity: 1;
+    }
+    100% {
+        opacity: 0;
+        transform: translate(36px, 155px) rotate(-138deg);
+    }
+}
+
+.confetti-piece--6 {
+    animation-name: confetti-fall--6;
+}
+.confetti-piece--7 {
+    background: #5a6472;
+    animation-delay: 35ms;
+}
+
+@keyframes confetti-fall--7 {
+    0% {
+        opacity: 1;
+        transform: translate(0, 0) rotate(0deg);
+    }
+    80% {
+        opacity: 1;
+    }
+    100% {
+        opacity: 0;
+        transform: translate(60px, 120px) rotate(-71deg);
+    }
+}
+
+.confetti-piece--7 {
+    animation-name: confetti-fall--7;
+}
+.confetti-piece--8 {
+    background: #d3d8de;
+    animation-delay: 40ms;
+}
+
+@keyframes confetti-fall--8 {
+    0% {
+        opacity: 1;
+        transform: translate(0, 0) rotate(0deg);
+    }
+    80% {
+        opacity: 1;
+    }
+    100% {
+        opacity: 0;
+        transform: translate(84px, 185px) rotate(-4deg);
+    }
+}
+
+.confetti-piece--8 {
+    animation-name: confetti-fall--8;
+}
+.confetti-piece--9 {
+    background: #ccd9e8;
+    animation-delay: 45ms;
+}
+
+@keyframes confetti-fall--9 {
+    0% {
+        opacity: 1;
+        transform: translate(0, 0) rotate(0deg);
+    }
+    80% {
+        opacity: 1;
+    }
+    100% {
+        opacity: 0;
+        transform: translate(108px, 105px) rotate(63deg);
+    }
+}
+
+.confetti-piece--9 {
+    animation-name: confetti-fall--9;
+}
+.confetti-piece--10 {
+    background: #38648f;
+    animation-delay: 50ms;
+}
+
+@keyframes confetti-fall--10 {
+    0% {
+        opacity: 1;
+        transform: translate(0, 0) rotate(0deg);
+    }
+    80% {
+        opacity: 1;
+    }
+    100% {
+        opacity: 0;
+        transform: translate(-96px, 140px) rotate(130deg);
+    }
+}
+
+.confetti-piece--10 {
+    animation-name: confetti-fall--10;
+}
+.confetti-piece--11 {
+    background: #2f5a85;
+    animation-delay: 55ms;
+}
+
+@keyframes confetti-fall--11 {
+    0% {
+        opacity: 1;
+        transform: translate(0, 0) rotate(0deg);
+    }
+    80% {
+        opacity: 1;
+    }
+    100% {
+        opacity: 0;
+        transform: translate(-72px, 170px) rotate(-163deg);
+    }
+}
+
+.confetti-piece--11 {
+    animation-name: confetti-fall--11;
+}
+.confetti-piece--12 {
+    background: #5a6472;
+    animation-delay: 60ms;
+}
+
+@keyframes confetti-fall--12 {
+    0% {
+        opacity: 1;
+        transform: translate(0, 0) rotate(0deg);
+    }
+    80% {
+        opacity: 1;
+    }
+    100% {
+        opacity: 0;
+        transform: translate(-48px, 98px) rotate(-96deg);
+    }
+}
+
+.confetti-piece--12 {
+    animation-name: confetti-fall--12;
+}
+.confetti-piece--13 {
+    background: #d3d8de;
+    animation-delay: 65ms;
+}
+
+@keyframes confetti-fall--13 {
+    0% {
+        opacity: 1;
+        transform: translate(0, 0) rotate(0deg);
+    }
+    80% {
+        opacity: 1;
+    }
+    100% {
+        opacity: 0;
+        transform: translate(-24px, 150px) rotate(-29deg);
+    }
+}
+
+.confetti-piece--13 {
+    animation-name: confetti-fall--13;
+}
+.confetti-piece--14 {
+    background: #ccd9e8;
+    animation-delay: 70ms;
+}
+
+@keyframes confetti-fall--14 {
+    0% {
+        opacity: 1;
+        transform: translate(0, 0) rotate(0deg);
+    }
+    80% {
+        opacity: 1;
+    }
+    100% {
+        opacity: 0;
+        transform: translate(24px, 125px) rotate(38deg);
+    }
+}
+
+.confetti-piece--14 {
+    animation-name: confetti-fall--14;
+}
+.confetti-piece--15 {
+    background: #38648f;
+    animation-delay: 75ms;
+}
+
+@keyframes confetti-fall--15 {
+    0% {
+        opacity: 1;
+        transform: translate(0, 0) rotate(0deg);
+    }
+    80% {
+        opacity: 1;
+    }
+    100% {
+        opacity: 0;
+        transform: translate(48px, 160px) rotate(105deg);
+    }
+}
+
+.confetti-piece--15 {
+    animation-name: confetti-fall--15;
+}
+.confetti-piece--16 {
+    background: #2f5a85;
+    animation-delay: 80ms;
+}
+
+@keyframes confetti-fall--16 {
+    0% {
+        opacity: 1;
+        transform: translate(0, 0) rotate(0deg);
+    }
+    80% {
+        opacity: 1;
+    }
+    100% {
+        opacity: 0;
+        transform: translate(72px, 115px) rotate(172deg);
+    }
+}
+
+.confetti-piece--16 {
+    animation-name: confetti-fall--16;
+}
+.confetti-piece--17 {
+    background: #5a6472;
+    animation-delay: 85ms;
+}
+
+@keyframes confetti-fall--17 {
+    0% {
+        opacity: 1;
+        transform: translate(0, 0) rotate(0deg);
+    }
+    80% {
+        opacity: 1;
+    }
+    100% {
+        opacity: 0;
+        transform: translate(96px, 175px) rotate(-121deg);
+    }
+}
+
+.confetti-piece--17 {
+    animation-name: confetti-fall--17;
+}
+.confetti-piece--18 {
+    background: #d3d8de;
+    animation-delay: 90ms;
+}
+
+@keyframes confetti-fall--18 {
+    0% {
+        opacity: 1;
+        transform: translate(0, 0) rotate(0deg);
+    }
+    80% {
+        opacity: 1;
+    }
+    100% {
+        opacity: 0;
+        transform: translate(-90px, 135px) rotate(-54deg);
+    }
+}
+
+.confetti-piece--18 {
+    animation-name: confetti-fall--18;
+}
+.confetti-piece--19 {
+    background: #ccd9e8;
+    animation-delay: 95ms;
+}
+
+@keyframes confetti-fall--19 {
+    0% {
+        opacity: 1;
+        transform: translate(0, 0) rotate(0deg);
+    }
+    80% {
+        opacity: 1;
+    }
+    100% {
+        opacity: 0;
+        transform: translate(-54px, 190px) rotate(13deg);
+    }
+}
+
+.confetti-piece--19 {
+    animation-name: confetti-fall--19;
+}
+.confetti-piece--20 {
+    background: #38648f;
+    animation-delay: 100ms;
+}
+
+@keyframes confetti-fall--20 {
+    0% {
+        opacity: 1;
+        transform: translate(0, 0) rotate(0deg);
+    }
+    80% {
+        opacity: 1;
+    }
+    100% {
+        opacity: 0;
+        transform: translate(54px, 108px) rotate(80deg);
+    }
+}
+
+.confetti-piece--20 {
+    animation-name: confetti-fall--20;
+}
+.confetti-piece--21 {
+    background: #2f5a85;
+    animation-delay: 105ms;
+}
+
+@keyframes confetti-fall--21 {
+    0% {
+        opacity: 1;
+        transform: translate(0, 0) rotate(0deg);
+    }
+    80% {
+        opacity: 1;
+    }
+    100% {
+        opacity: 0;
+        transform: translate(90px, 148px) rotate(147deg);
+    }
+}
+
+.confetti-piece--21 {
+    animation-name: confetti-fall--21;
+}
+.confetti-piece--22 {
+    background: #5a6472;
+    animation-delay: 110ms;
+}
+
+@keyframes confetti-fall--22 {
+    0% {
+        opacity: 1;
+        transform: translate(0, 0) rotate(0deg);
+    }
+    80% {
+        opacity: 1;
+    }
+    100% {
+        opacity: 0;
+        transform: translate(-42px, 128px) rotate(-146deg);
+    }
+}
+
+.confetti-piece--22 {
+    animation-name: confetti-fall--22;
+}
+.confetti-piece--23 {
+    background: #d3d8de;
+    animation-delay: 115ms;
+}
+
+@keyframes confetti-fall--23 {
+    0% {
+        opacity: 1;
+        transform: translate(0, 0) rotate(0deg);
+    }
+    80% {
+        opacity: 1;
+    }
+    100% {
+        opacity: 0;
+        transform: translate(42px, 168px) rotate(-79deg);
+    }
+}
+
+.confetti-piece--23 {
+    animation-name: confetti-fall--23;
+}
+
 
 /* Loss overlay: factual subtitle lines. */
 .loss-close {
