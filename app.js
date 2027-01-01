@@ -267,7 +267,10 @@ function performSave() {
         values: entries,
         candidates,
         mistakeCount,
-        elapsedSeconds,
+        // Persist the full current elapsed time, including any stretch
+        // still anchored in timerStartedAt, so a reload never loses the
+        // visible-accruing seconds between the 5-second piggyback writes.
+        elapsedSeconds: currentElapsedSeconds(),
         difficulty: currentDifficulty
     }));
 }
