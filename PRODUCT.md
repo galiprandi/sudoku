@@ -29,6 +29,8 @@ A **board-first instrument, not a tutorial page**: the board and input controls 
 
 Confirmed functionality that must survive any redesign unchanged: generated puzzles with difficulty selection (Easy/Medium/Hard/Expert/Master) and the new-game flow, notes (pencil marks) mode, mistake counting with a 3-mistake game over, elapsed timer, keyboard digit entry, on-screen number pad with erase, restart, smart highlighting (peers, same-number, conflicts), automatic erasure of a placed digit from the pencil notes of its peer cells, accessibility labels, and PWA/offline/cache-update behavior.
 
+Sharing: end-of-game surfaces offer "Share result" and "Share app". The shared result is a single em-dash-separated line in the exact format `Sudoku — <Difficulty> — <n> givens — <Solved|Lost> — <mm:ss> — <yyyy-mm-dd>` (for example `Sudoku — Master — 24 givens — Solved — 12:34 — 2027-01-01`): the difficulty word, the cached givens count of the active puzzle, the outcome, the elapsed time, and the zero-padded local calendar date of the share moment. "Share app" shares the app URL unchanged. Sharing uses the Web Share API where available with a clipboard fallback; it works fully offline and degrades silently to a quiet status line when neither is available.
+
 Confirmed constraints:
 
 - **Deliberate product tradeoff (user-approved):** recurrent-user efficiency is prioritized **even when that sacrifices first-time-user handholding**. Instructional weight may be compressed or moved behind secondary disclosure. The bound: instructions may be secondary, but controls must never become unlabeled, invisible, inaccessible, or impossible to understand mechanically.
