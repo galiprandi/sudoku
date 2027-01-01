@@ -133,6 +133,9 @@ h1 {
     border: 2px solid var(--line-strong);
     border-radius: 6px;
     background: var(--surface);
+    /* Kill double-tap zoom during fast play; pinch zoom on the page is
+       unaffected because manipulation only drops the double-tap gesture. */
+    touch-action: manipulation;
 }
 
 .board-row {
