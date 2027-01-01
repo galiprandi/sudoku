@@ -201,7 +201,98 @@ const DIFFICULTY_BANDS = {
     medium: { min: 32, max: 36 },
     hard: { min: 28, max: 31 },
     expert: { min: 24, max: 27 },
+    // Master shares the expert givens band on purpose: its difficulty is not
+    // fewer givens but a technique gate — the puzzle must be impossible to
+    // solve with naked/hidden singles alone (enforced during generation).
+    master: { min: 22, max: 27 },
 };
+
+// ---------------------------------------------------------------------------
+// Singles-only solver: determines whether a grid can be solved using only
+// naked singles (a cell with exactly one candidate) and hidden singles (a
+// digit with exactly one possible cell inside a row/column/box). Used as the
+// Master difficulty technique gate.
+// ---------------------------------------------------------------------------
+
+function candidatesFor(grid, row, col) {
+    const candidates = [];
+    for (let value = 1; value <= 9; value += 1) {
+        if (isValidPlacement(grid, row, col, value)) {
+            candidates.push(value);
+        }
+    }
+    return candidates;
+}
+
+function isSinglesSolvable(grid) {
+    const work = copyGrid(grid);
+
+    // Iterate until the grid is full or a pass makes no progress.
+    for (;;) {
+        let progress = false;
+        let emptyCount = 0;
+        let contradiction = false;
+
+        // Naked singles.
+        for (let row = 0; row < 9; row += 1) {
+            for (let col = 0; col < 9; col += 1) {
+                if (work[row][col] !== 0) continue;
+                emptyCount += 1;
+                const candidates = candidatesFor(work, row, col);
+                if (candidates.length === 0) {
+                    contradiction = true;
+                } else if (candidates.length === 1) {
+                    work[row][col] = candidates[0];
+                    progress = true;
+                }
+            }
+        }
+
+        // Hidden singles: for every unit and digit, if the digit has exactly
+        // one possible cell in that unit, place it.
+        const units = [];
+        for (let i = 0; i < 9; i += 1) {
+            units.push(Array.from({ length: 9 }, (_, j) => [i, j])); // row
+            units.push(Array.from({ length: 9 }, (_, j) => [j, i])); // column
+        }
+        for (let boxRow = 0; boxRow < 3; boxRow += 1) {
+            for (let boxCol = 0; boxCol < 3; boxCol += 1) {
+                const box = [];
+                for (let r = boxRow * 3; r < boxRow * 3 + 3; r += 1) {
+                    for (let c = boxCol * 3; c < boxCol * 3 + 3; c += 1) {
+                        box.push([r, c]);
+                    }
+                }
+                units.push(box);
+            }
+        }
+
+        for (const unit of units) {
+            for (let value = 1; value <= 9; value += 1) {
+                if (unit.some(([r, c]) => work[r][c] === value)) continue;
+                const spots = unit.filter(([r, c]) => work[r][c] === 0 && isValidPlacement(work, r, c, value));
+                if (spots.length === 1) {
+                    const [r, c] = spots[0];
+                    if (work[r][c] === 0) {
+                        work[r][c] = value;
+                        progress = true;
+                    }
+                }
+            }
+        }
+
+        // Recount empties after placements.
+        emptyCount = 0;
+        for (let row = 0; row < 9; row += 1) {
+            for (let col = 0; col < 9; col += 1) {
+                if (work[row][col] === 0) emptyCount += 1;
+            }
+        }
+
+        if (emptyCount === 0) return true;
+        if (contradiction || !progress) return false;
+    }
+}
 
 function countGivens(grid) {
     let count = 0;
@@ -261,7 +352,7 @@ function carvePuzzle(solution, band, rng) {
 /**
  * Generate a Sudoku puzzle with a guaranteed unique solution.
  *
- * @param {string} difficulty - one of "easy", "medium", "hard", "expert"
+ * @param {string} difficulty - one of "easy", "medium", "hard", "expert", "master"
  * @param {number} [seed] - optional numeric seed for deterministic output
  * @returns {{puzzle: number[][], solution: number[][], difficulty: string, seed: number, givens: number}}
  */
@@ -278,12 +369,20 @@ function generatePuzzle(difficulty = "medium", seed) {
     const rng = createRng(actualSeed);
 
     // Retry whole generations if carving stalls above the band. In practice
-    // this is rare, but a bounded retry loop keeps generation fast.
-    const maxAttempts = 10;
+    // this is rare, but a bounded retry loop keeps generation fast. Master
+    // additionally rejects puzzles solvable with singles alone, so it gets a
+    // higher attempt budget to keep generation reliable.
+    const requiresBeyondSingles = key === "master";
+    const maxAttempts = requiresBeyondSingles ? 25 : 10;
     for (let attempt = 0; attempt < maxAttempts; attempt += 1) {
         const solution = generateSolution(rng);
         const { puzzle, givens } = carvePuzzle(solution, band, rng);
         if (givens >= band.min && givens <= band.max) {
+            if (requiresBeyondSingles && isSinglesSolvable(puzzle)) {
+                // Technique gate: a Master puzzle must require at least one
+                // technique beyond naked/hidden singles. Keep retrying.
+                continue;
+            }
             return {
                 puzzle,
                 solution,
@@ -305,6 +404,7 @@ if (typeof module !== "undefined" && module.exports) {
         generateSolution,
         countSolutions,
         hasUniqueSolution,
+        isSinglesSolvable,
         countGivens,
         createRng,
         DIFFICULTY_BANDS,
