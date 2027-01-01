@@ -504,6 +504,118 @@ async function main() {
         check("notes control keeps a real touch target (>= 44px)",
             notes.before[1] >= 44, JSON.stringify(notes));
 
+        // -- Phase 2c: placing a digit clears that digit from peer notes -----
+        console.log("\n== Phase 2c: peer candidate clearing on digit entry ==");
+        // Unit coverage, driven through the real UI: pencil the target digit
+        // into peer and non-peer cells through real keydown events in notes
+        // mode, then place the digit through a real pad click. Peers must
+        // lose the note, non-peers must keep it, given cells must be
+        // untouched, and the clearing must not count as a mistake.
+        const peerSetup = JSON.parse(await evaluate(cdp, sessionId, `(() => {
+            const cellAt = (index) => document.querySelectorAll(".cell")[index];
+            const label = (index) => cellAt(index).getAttribute("aria-label") || "";
+            const isEmpty = (index) => /empty/.test(label(index));
+            const isGiven = (index) => /given/.test(label(index));
+            const shares = (a, b) => {
+                if (a === b) return false;
+                const ar = Math.floor(a / 9), ac = a % 9, br = Math.floor(b / 9), bc = b % 9;
+                return ar === br || ac === bc
+                    || (Math.floor(ar / 3) === Math.floor(br / 3) && Math.floor(ac / 3) === Math.floor(bc / 3));
+            };
+            // First empty cell whose solution digit can be pencilled into at
+            // least two empty peers and one empty non-peer.
+            let target = -1;
+            let peers = [];
+            let nonPeer = -1;
+            for (let index = 0; index < 81 && target < 0; index += 1) {
+                if (!isEmpty(index)) continue;
+                const candidatePeers = [];
+                let candidateNonPeer = -1;
+                for (let other = 0; other < 81; other += 1) {
+                    if (!isEmpty(other) || other === index) continue;
+                    if (shares(index, other)) candidatePeers.push(other);
+                    else if (candidateNonPeer < 0) candidateNonPeer = other;
+                }
+                if (candidatePeers.length >= 2 && candidateNonPeer >= 0) {
+                    target = index;
+                    peers = candidatePeers.slice(0, 2);
+                    nonPeer = candidateNonPeer;
+                }
+            }
+            if (target < 0) return JSON.stringify({ error: "no suitable target cell" });
+            const digit = currentSolution[Math.floor(target / 9)][target % 9];
+            const key = (k) => document.getElementById("board").dispatchEvent(new KeyboardEvent("keydown", { key: k, bubbles: true }));
+            // Pencil the digit into two empty peers and one empty non-peer
+            // through the keyboard entry path in notes mode.
+            document.getElementById("notes-toggle").click();
+            for (const index of [...peers, nonPeer]) {
+                cellAt(index).click();
+                key(String(digit));
+            }
+            document.getElementById("notes-toggle").click();
+            // A peer given cell for the untouched-given assertion.
+            let givenPeer = -1;
+            for (let other = 0; other < 81; other += 1) {
+                if (other !== target && isGiven(other) && shares(target, other)) { givenPeer = other; break; }
+            }
+            const notesOf = (index) => (label(index).match(/candidates ([0-9, ]+)/) || [null, ""])[1].split(",").map((s) => Number(s.trim())).filter((n) => n > 0);
+            return JSON.stringify({
+                target,
+                digit,
+                peers,
+                nonPeer,
+                givenPeer,
+                givenPeerLabelBefore: givenPeer >= 0 ? label(givenPeer) : null,
+                peerNotesBefore: peers.map(notesOf),
+                nonPeerNotesBefore: notesOf(nonPeer),
+                mistakesBefore: document.getElementById("mistake-counter").textContent.trim()
+            });
+        })()`));
+        check("peer-clearing setup: digit pencilled into peers and non-peer",
+            !peerSetup.error
+            && peerSetup.peerNotesBefore.every((notes) => notes.includes(peerSetup.digit))
+            && peerSetup.nonPeerNotesBefore.includes(peerSetup.digit),
+            JSON.stringify(peerSetup));
+
+        // Place the digit through a real pad click.
+        await evaluate(cdp, sessionId, `(() => {
+            document.querySelectorAll(".cell")[${peerSetup.target}].click();
+            document.querySelector('.pad-button[data-digit="' + ${peerSetup.digit} + '"]').click();
+        })()`);
+        const peerAfter = JSON.parse(await evaluate(cdp, sessionId, `(() => {
+            const cellAt = (index) => document.querySelectorAll(".cell")[index];
+            const label = (index) => cellAt(index).getAttribute("aria-label") || "";
+            return JSON.stringify({
+                givenPeerLabelAfter: ${peerSetup.givenPeer === undefined || peerSetup.givenPeer < 0 ? "null" : `label(${peerSetup.givenPeer})`},
+                mistakesAfter: document.getElementById("mistake-counter").textContent.trim()
+            });
+        })()`));
+        const peerNotesAfter = JSON.parse(await evaluate(cdp, sessionId, `(() => {
+            const notesOf = (index) => {
+                const label = document.querySelectorAll(".cell")[index].getAttribute("aria-label") || "";
+                return (label.match(/candidates ([0-9, ]+)/) || [null, ""])[1].split(",").map((s) => Number(s.trim())).filter((n) => n > 0);
+            };
+            return JSON.stringify({
+                peers: ${JSON.stringify(peerSetup.peers || [])}.map(notesOf),
+                nonPeer: notesOf(${peerSetup.nonPeer || 0})
+            });
+        })()`));
+        check("placing a digit removes it from peer cell candidate sets",
+            peerNotesAfter.peers.every((notes) => !notes.includes(peerSetup.digit)),
+            JSON.stringify({ before: peerSetup.peerNotesBefore, after: peerNotesAfter.peers }));
+        check("placing a digit leaves non-peer candidates untouched",
+            peerNotesAfter.nonPeer.includes(peerSetup.digit)
+            && peerNotesAfter.nonPeer.length === peerSetup.nonPeerNotesBefore.length,
+            JSON.stringify({ before: peerSetup.nonPeerNotesBefore, after: peerNotesAfter.nonPeer }));
+        if (peerSetup.givenPeer >= 0) {
+            check("placing a digit leaves given cells untouched",
+                peerAfter.givenPeerLabelAfter === peerSetup.givenPeerLabelBefore,
+                JSON.stringify({ before: peerSetup.givenPeerLabelBefore, after: peerAfter.givenPeerLabelAfter }));
+        }
+        check("clearing peer notes does not count as a mistake (correct digit)",
+            peerAfter.mistakesAfter === peerSetup.mistakesBefore,
+            `${peerSetup.mistakesBefore} → ${peerAfter.mistakesAfter}`);
+
         // -- Phase 3: OFFLINE everything ------------------------------------
         console.log("\n== Phase 3: offline (server killed + network emulated offline) ==");
         await cdp.send("Network.emulateNetworkConditions", {
