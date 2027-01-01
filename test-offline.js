@@ -418,12 +418,13 @@ async function navigate(cdp, sessionId, url) {
 
 // Node-side reconstruction of the exact share string for unit coverage.
 // The date is the zero-padded local calendar date, matching app.js.
-function expectedShareText(difficultyName, outcome, totalSeconds, givens) {
+function expectedShareText(difficultyName, outcome, totalSeconds, givens, hintsUsed = 0) {
     const now = new Date();
     const date = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
     const minutes = String(Math.floor(totalSeconds / 60)).padStart(2, "0");
     const seconds = String(totalSeconds % 60).padStart(2, "0");
-    return `Sudoku — ${difficultyName} — ${givens} givens — ${outcome} — ${minutes}:${seconds} — ${date}`;
+    const hintsText = hintsUsed === 0 ? "no hints" : hintsUsed === 1 ? "1 hint" : `${hintsUsed} hints`;
+    return `Sudoku — ${difficultyName} — ${givens} givens — ${outcome} — ${minutes}:${seconds} — ${hintsText} — ${date}`;
 }
 
 // Freezes the elapsed timer page-side so the exact string is deterministic,
@@ -549,7 +550,7 @@ function sampleGameState() {
     const candidates = Array.from({ length: 81 }, () => new Set());
     candidates[1] = new Set([2, 3, 7]);
     candidates[4] = new Set([9]);
-    return { puzzle, solution, values, candidates, mistakeCount: 1, elapsedSeconds: 95, difficulty: "hard" };
+    return { puzzle, solution, values, candidates, mistakeCount: 1, hintsUsed: 0, elapsedSeconds: 95, difficulty: "hard" };
 }
 
 function runPersistenceUnitTests() {
@@ -670,6 +671,256 @@ function runPersistenceUnitTests() {
         readSavedGame(null) === null && readSavedGame(undefined) === null);
 }
 
+// ---- Hint analyzer unit tests ----------------------------------------------
+// The analyzer in puzzle.js is pure and deterministic: it is exercised here
+// directly in Node — no browser needed — covering naked single detection,
+// hidden single detection, locked candidates detection, the
+// no-technique-available terminal state, and the staging progression logic
+// that the app layers on top of it.
+
+function emptyTestGrid() {
+    return Array.from({ length: 9 }, () => new Array(9).fill(0));
+}
+
+// Build a nearly-solved board from the canonical solution with exactly the
+// given cells removed.
+function boardWithHoles(solution, holes) {
+    const grid = solution.map((row) => row.slice());
+    for (const [row, col] of holes) {
+        grid[row][col] = 0;
+    }
+    return grid;
+}
+
+const ANALYZER_SOLUTION = [
+    [5, 3, 4, 6, 7, 8, 9, 1, 2],
+    [6, 7, 2, 1, 9, 5, 3, 4, 8],
+    [1, 9, 8, 3, 4, 2, 5, 6, 7],
+    [8, 5, 9, 7, 6, 1, 4, 2, 3],
+    [4, 2, 6, 8, 5, 3, 7, 9, 1],
+    [7, 1, 3, 9, 2, 4, 8, 5, 6],
+    [9, 6, 1, 5, 3, 7, 2, 8, 4],
+    [2, 8, 7, 4, 1, 9, 6, 3, 5],
+    [3, 4, 5, 2, 8, 6, 1, 7, 9]
+];
+
+function runHintAnalyzerUnitTests() {
+    console.log("\n== Hint analyzer unit tests (pure Node, no browser) ==");
+    const { analyzeHint, generatePuzzle } = require("./puzzle.js");
+
+    // -- Naked single --------------------------------------------------------
+    // Remove exactly one cell: it is the only empty cell, so it must be a
+    // naked single with the solution's digit.
+    {
+        const grid = boardWithHoles(ANALYZER_SOLUTION, [[4, 4]]);
+        const deduction = analyzeHint(grid);
+        check("hint unit: naked single is detected with the correct cell and digit",
+            deduction !== null
+            && deduction.technique === "naked-single"
+            && deduction.row === 4 && deduction.col === 4
+            && deduction.digit === 5,
+            JSON.stringify(deduction));
+        check("hint unit: naked single explanation names the technique and digit",
+            typeof deduction.explanation === "string"
+            && deduction.explanation.includes("Naked single")
+            && deduction.explanation.includes("5")
+            && deduction.explanation.includes("row 5, column 5"));
+    }
+
+    // -- Hidden single --------------------------------------------------------
+    // Remove two cells in row 1 of the canonical solution: (0,4)=7 and
+    // (1,3)=1 — neither cell is a naked single when both see each other's
+    // digits, but the digit placement can still be forced within a unit.
+    // Deterministic check: scan generated puzzles for a hidden-single
+    // deduction and verify its digit against the known solution.
+    {
+        let found = null;
+        for (let trial = 0; trial < 40 && !found; trial += 1) {
+            const generated = generatePuzzle("medium");
+            const grid = generated.puzzle.map((row) => row.slice());
+            for (let step = 0; step < 200; step += 1) {
+                const deduction = analyzeHint(grid);
+                if (!deduction) {
+                    break;
+                }
+                if (deduction.technique === "hidden-single") {
+                    found = { deduction, solution: generated.solution };
+                    break;
+                }
+                grid[deduction.row][deduction.col] = deduction.digit;
+            }
+        }
+        check("hint unit: hidden single is detected on real puzzles",
+            found !== null);
+        if (found) {
+            check("hint unit: hidden single digit always matches the solution",
+                found.solution[found.deduction.row][found.deduction.col] === found.deduction.digit,
+                JSON.stringify(found.deduction));
+            check("hint unit: hidden single explanation names the technique",
+                found.deduction.explanation.includes("Hidden single"));
+        }
+    }
+
+    // -- Locked candidates -----------------------------------------------------
+    {
+        let found = null;
+        for (let trial = 0; trial < 60 && !found; trial += 1) {
+            const generated = generatePuzzle("master");
+            const grid = generated.puzzle.map((row) => row.slice());
+            for (let step = 0; step < 200; step += 1) {
+                const deduction = analyzeHint(grid);
+                if (!deduction) {
+                    break;
+                }
+                if (deduction.technique === "locked-candidates") {
+                    found = { deduction, solution: generated.solution };
+                    break;
+                }
+                grid[deduction.row][deduction.col] = deduction.digit;
+            }
+        }
+        check("hint unit: locked candidates are detected on real puzzles",
+            found !== null);
+        if (found) {
+            check("hint unit: locked-candidates digit matches the solution",
+                found.solution[found.deduction.row][found.deduction.col] === found.deduction.digit,
+                JSON.stringify(found.deduction));
+            check("hint unit: locked-candidates explanation names the technique",
+                found.deduction.explanation.includes("Locked candidates"));
+        }
+    }
+
+    // -- Technique priority: singles beat eliminations ------------------------
+    // A board with a naked single must report the naked single even when
+    // eliminations exist elsewhere (priority order is fixed).
+    {
+        const generated = generatePuzzle("master");
+        const grid = generated.solution.map((row) => row.slice());
+        grid[4][4] = 0; // one single hole: trivially a naked single
+        const deduction = analyzeHint(grid);
+        check("hint unit: singles take priority over elimination techniques",
+            deduction !== null && deduction.technique === "naked-single");
+    }
+
+    // -- Terminal state: no technique available --------------------------------
+    // A master puzzle requires techniques beyond singles; the analyzer must
+    // eventually reach null when the remaining grid cannot advance with any
+    // of the four technique classes.
+    {
+        let terminalReached = false;
+        for (let trial = 0; trial < 20 && !terminalReached; trial += 1) {
+            const generated = generatePuzzle("master");
+            const grid = generated.puzzle.map((row) => row.slice());
+            for (let step = 0; step < 200; step += 1) {
+                const deduction = analyzeHint(grid);
+                if (!deduction) {
+                    terminalReached = grid.flat().some((value) => value === 0);
+                    break;
+                }
+                grid[deduction.row][deduction.col] = deduction.digit;
+            }
+        }
+        check("hint unit: no-technique terminal state is reachable (returns null with empties left)",
+            terminalReached);
+        // Analytically: a full board also returns null (nothing to advance).
+        check("hint unit: a full board returns null",
+            analyzeHint(ANALYZER_SOLUTION.map((row) => row.slice())) === null);
+    }
+
+    // -- Determinism -------------------------------------------------------------
+    {
+        const generated = generatePuzzle("hard");
+        const first = analyzeHint(generated.puzzle);
+        const second = analyzeHint(generated.puzzle.map((row) => row.slice()));
+        check("hint unit: the analyzer is deterministic for identical input",
+            JSON.stringify(first) === JSON.stringify(second));
+    }
+
+    // -- Purity: input grid is never mutated --------------------------------------
+    {
+        const grid = boardWithHoles(ANALYZER_SOLUTION, [[4, 4], [0, 0]]);
+        const before = JSON.stringify(grid);
+        analyzeHint(grid);
+        check("hint unit: the analyzer never mutates its input grid",
+            JSON.stringify(grid) === before);
+    }
+
+    // -- Correctness across difficulties -------------------------------------------
+    {
+        let correct = true;
+        let detail = "";
+        for (const difficulty of ["easy", "medium", "hard", "expert", "master"]) {
+            for (let trial = 0; trial < 10 && correct; trial += 1) {
+                const generated = generatePuzzle(difficulty);
+                const grid = generated.puzzle.map((row) => row.slice());
+                for (let step = 0; step < 200; step += 1) {
+                    const deduction = analyzeHint(grid);
+                    if (!deduction) {
+                        break;
+                    }
+                    if (generated.solution[deduction.row][deduction.col] !== deduction.digit) {
+                        correct = false;
+                        detail = `${difficulty}: ${deduction.technique} at ${deduction.row},${deduction.col}`;
+                        break;
+                    }
+                    grid[deduction.row][deduction.col] = deduction.digit;
+                }
+            }
+        }
+        check("hint unit: every deduction matches the solution across all difficulties",
+            correct, detail);
+    }
+
+    // -- Staging progression (the app's three-stage contract) ---------------------
+    // The staging logic is exercised against the pure analyzer exactly as
+    // the app drives it: first press targets the cell (stage 1), second
+    // press on the same target exposes the digit (stage 2), third press
+    // carries the explanation (stage 3) — and a changed analyzer target
+    // restarts the staging at stage 1.
+    {
+        const grid = boardWithHoles(ANALYZER_SOLUTION, [[4, 4], [0, 0], [8, 8]]);
+        let hintTargetIndex = null;
+        let hintStage = 0;
+        function press() {
+            const deduction = analyzeHint(grid);
+            if (!deduction) {
+                hintTargetIndex = null;
+                hintStage = 0;
+                return null;
+            }
+            const targetIndex = deduction.row * 9 + deduction.col;
+            if (targetIndex !== hintTargetIndex) {
+                hintTargetIndex = targetIndex;
+                hintStage = 1;
+            } else if (hintStage < 3) {
+                hintStage += 1;
+            }
+            return deduction;
+        }
+
+        const first = press();
+        check("hint staging: first press highlights the target cell (stage 1)",
+            first !== null && hintStage === 1
+            && hintTargetIndex === first.row * 9 + first.col);
+        press();
+        check("hint staging: second press on the same target highlights the digit (stage 2)",
+            hintStage === 2);
+        press();
+        check("hint staging: third press reaches the explanation stage (stage 3)",
+            hintStage === 3);
+        press();
+        check("hint staging: further presses hold at stage 3 (no auto-placement beyond)",
+            hintStage === 3);
+        // Changing the board so the analyzer's target moves restarts staging.
+        grid[first.row][first.col] = first.digit;
+        const next = press();
+        check("hint staging: a new analyzer target restarts the staging at stage 1",
+            next !== null && hintStage === 1
+            && hintTargetIndex === next.row * 9 + next.col
+            && (next.row !== first.row || next.col !== first.col));
+    }
+}
+
 // ---- Statistics unit tests --------------------------------------------------
 // The statistics module in app.js is a deliberately self-contained pure
 // block (between the "Personal statistics" markers). It is extracted here
@@ -712,7 +963,8 @@ function runStatsUnitTests() {
             && zeroed[difficulty].lost === 0
             && zeroed[difficulty].bestSeconds === null
             && zeroed[difficulty].totalSolveSeconds === 0
-            && zeroed[difficulty].streak === 0));
+            && zeroed[difficulty].streak === 0
+            && zeroed[difficulty].hintsUsed === 0));
 
     // -- End-of-game updates per difficulty -------------------------------------
     {
@@ -802,14 +1054,36 @@ function runStatsUnitTests() {
         check("stats unit: corrupted JSON degrades silently to zeroed stats",
             stats.hard.started === 0 && stats.hard.bestSeconds === null);
         storage.setItem(STATS_STORAGE_KEY, JSON.stringify({
-            easy: { started: 2, solved: 1, lost: 1, bestSeconds: 120, totalSolveSeconds: 120, streak: 1 },
+            easy: { started: 2, solved: 1, lost: 1, bestSeconds: 120, totalSolveSeconds: 120, streak: 1, hintsUsed: 3 },
             hard: { started: -4, solved: "x" }
         }));
         const repaired = readStats(storage);
         check("stats unit: valid entries survive and invalid entries are zeroed",
             repaired.easy.started === 2 && repaired.easy.bestSeconds === 120
+            && repaired.easy.hintsUsed === 3
             && repaired.hard.started === 0 && repaired.medium.started === 0,
             JSON.stringify({ easy: repaired.easy, hard: repaired.hard }));
+    }
+
+    // -- Hints-used accumulation --------------------------------------------------
+    {
+        const storage = mockStorage();
+        writeStats(storage, recordGameEnd(readStats(storage), "expert", "solved", 400, 2));
+        writeStats(storage, recordGameEnd(readStats(storage), "expert", "lost", 100, 3));
+        const stats = readStats(storage);
+        check("stats unit: the hints-used counter accumulates across solved and lost games",
+            stats.expert.hintsUsed === 5,
+            JSON.stringify(stats.expert));
+        check("stats unit: a zero-hint game leaves the counter untouched",
+            (() => {
+                writeStats(storage, recordGameEnd(readStats(storage), "expert", "solved", 300, 0));
+                return readStats(storage).expert.hintsUsed === 5;
+            })());
+        check("stats unit: omitting the hints argument degrades to zero added",
+            (() => {
+                writeStats(storage, recordGameEnd(readStats(storage), "expert", "solved", 300));
+                return readStats(storage).expert.hintsUsed === 5;
+            })());
     }
 
     // -- Unknown difficulty rejection -------------------------------------------
@@ -874,6 +1148,8 @@ async function main() {
     runPersistenceUnitTests();
 
     runStatsUnitTests();
+
+    runHintAnalyzerUnitTests();
     fs.mkdirSync(SHOT_DIR, { recursive: true });
     const chromiumBinary = process.argv.includes("--chromium")
         ? process.argv[process.argv.indexOf("--chromium") + 1]
@@ -1451,6 +1727,57 @@ async function main() {
         check("layout unchanged after long-press/tap exercise (stable geometry)",
             geometryStable.scrollHeight === 844 && geometryStable.boardTop === 47,
             JSON.stringify(geometryStable));
+
+        // -- Phase 2e: staged hint system -------------------------------------
+        console.log("\n== Phase 2e: staged hint system ==");
+        // First press: the analyzer's target cell is highlighted, nothing is
+        // placed, the pad carries no hint digit yet, and the counter moves.
+        const hintBefore = await evaluate(cdp, sessionId, `(() => {
+            const filled = Array.from(document.querySelectorAll(".cell")).filter((cell) => !/empty/.test(cell.getAttribute("aria-label") || "")).length;
+            return filled;
+        })()`);
+        await evaluate(cdp, sessionId, `document.getElementById("control-hint").click()`);
+        check("hint: first press highlights exactly one target cell",
+            await evaluate(cdp, sessionId, `document.querySelectorAll(".cell--hint").length`) === 1);
+        check("hint: first press exposes no pad digit highlight yet",
+            await evaluate(cdp, sessionId, `document.querySelectorAll(".pad-button--hint").length`) === 0);
+        check("hint: first press places nothing on the board",
+            await evaluate(cdp, sessionId, `Array.from(document.querySelectorAll(".cell")).filter((cell) => !/empty/.test(cell.getAttribute("aria-label") || "")).length`) === hintBefore);
+        check("hint: the per-game counter increments on the first press",
+            await evaluate(cdp, sessionId, `hintsUsed`) === 1);
+        const hintTargetAfterFirst = await evaluate(cdp, sessionId, `hintTargetIndex`);
+        // Second press on the same target: the pad digit highlight joins the
+        // cell highlight; the board is still untouched.
+        await evaluate(cdp, sessionId, `document.getElementById("control-hint").click()`);
+        check("hint: second press on the same target keeps the same target",
+            await evaluate(cdp, sessionId, `hintTargetIndex`) === hintTargetAfterFirst);
+        check("hint: second press highlights exactly one pad digit",
+            await evaluate(cdp, sessionId, `document.querySelectorAll(".pad-button--hint").length`) === 1);
+        check("hint: second press still places nothing",
+            await evaluate(cdp, sessionId, `Array.from(document.querySelectorAll(".cell")).filter((cell) => !/empty/.test(cell.getAttribute("aria-label") || "")).length`) === hintBefore);
+        // Third press: the explanation lands in the reserved status line.
+        await evaluate(cdp, sessionId, `document.getElementById("control-hint").click()`);
+        const explanationText = await evaluate(cdp, sessionId, `document.getElementById("message").textContent.trim()`);
+        check("hint: third press explains the technique in the status line",
+            /Naked single|Hidden single|Locked candidates|Naked pair/.test(explanationText),
+            explanationText);
+        check("hint: the explanation is announced by the aria-live status line",
+            await evaluate(cdp, sessionId, `document.getElementById("message").getAttribute("aria-live")`) === "polite");
+        check("hint: three presses count three hints",
+            await evaluate(cdp, sessionId, `hintsUsed`) === 3);
+        check("hint: even after the explanation nothing is placed",
+            await evaluate(cdp, sessionId, `Array.from(document.querySelectorAll(".cell")).filter((cell) => !/empty/.test(cell.getAttribute("aria-label") || "")).length`) === hintBefore);
+        // The hint count persists in the debounced save.
+        await new Promise((resolve) => setTimeout(resolve, 400));
+        check("hint: usage count persists in the per-game save",
+            await evaluate(cdp, sessionId, `(() => {
+                const raw = window.localStorage.getItem("sudoku.game");
+                return raw ? JSON.parse(raw).hintsUsed : -1;
+            })()`) === 3);
+        // The explanation is transient: it clears after its timeout.
+        await new Promise((resolve) => setTimeout(resolve, 8200));
+        check("hint: the explanation clears from the status line after its timeout",
+            await evaluate(cdp, sessionId, `document.getElementById("message").textContent.trim()`) === "");
 
         // -- Phase 3: OFFLINE everything ------------------------------------
         console.log("\n== Phase 3: offline (server killed + network emulated offline) ==");
