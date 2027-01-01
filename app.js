@@ -66,6 +66,9 @@ function persistDifficulty(difficulty) {
 let currentPuzzle = SUDOKU_PUZZLE;
 let currentSolution = SUDOKU_SOLUTION;
 let currentDifficulty = DEFAULT_DIFFICULTY;
+// Givens count of the active puzzle: computed once when the puzzle is
+// applied and cached, so share text never recomputes it per share.
+let currentGivensCount = 0;
 
 const entries = SUDOKU_PUZZLE.map((row) => row.slice());
 const candidates = Array.from({ length: 81 }, () => new Set());
@@ -545,6 +548,7 @@ function applyGeneratedGame(generated) {
     currentPuzzle = generated.puzzle;
     currentSolution = generated.solution;
     currentDifficulty = generated.difficulty;
+    currentGivensCount = generated.puzzle.flat().filter((value) => value !== 0).length;
     difficultyLabel.textContent = DIFFICULTY_DISPLAY_NAMES[currentDifficulty] || currentDifficulty;
     resetGameState();
     render();
@@ -569,7 +573,10 @@ function startNewGame(difficulty) {
 function resultShareText() {
     const difficultyName = DIFFICULTY_DISPLAY_NAMES[currentDifficulty] || currentDifficulty;
     const outcome = gameLost ? "Lost" : "Solved";
-    return `Sudoku — ${difficultyName} — ${outcome} — ${formatElapsedTime(elapsedSeconds)}`;
+    const now = new Date();
+    // Short zero-padded calendar date of the share moment (local time).
+    const date = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
+    return `Sudoku — ${difficultyName} — ${currentGivensCount} givens — ${outcome} — ${formatElapsedTime(elapsedSeconds)} — ${date}`;
 }
 
 function appShareUrl() {
