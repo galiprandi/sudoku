@@ -578,8 +578,19 @@ h1 {
     flex-wrap: wrap;
     align-items: center;
     justify-content: center;
-    gap: var(--space-2);
+    gap: var(--space-1);
     margin: 0 0 var(--space-2);
+}
+
+/* The win surface is one quiet row of endgame actions: tighter horizontal
+   padding inside this surface keeps all of them on a single row at phone
+   widths, so the solved state stays one screen and the board never moves. */
+.win-surface .share-button {
+    padding: var(--space-1);
+}
+
+.win-surface .primary-button {
+    padding: 0 var(--space-3);
 }
 
 /* Loss surface: the one floating decision moment. The board stays visible
@@ -743,6 +754,108 @@ h1 {
 
 .difficulty-cancel:focus-visible {
     color: var(--ink);
+    text-decoration: underline;
+}
+
+/* Statistics card: a quiet centered surface opened only from the endgame
+   surfaces, following the difficulty-picker pattern. Being position:fixed
+   it never moves the board geometry; it only exists on endgame surfaces
+   and never appears during active play. Numbers use tabular-nums so the
+   compact muted table reads cleanly. */
+.stats-card {
+    position: fixed;
+    top: 50%;
+    left: 50%;
+    z-index: 40;
+    width: min(26rem, calc(100vw - 2 * var(--space-4)));
+    margin: 0;
+    padding: var(--space-3);
+    border: 1px solid var(--line-strong);
+    border-radius: 8px;
+    background: var(--surface);
+    transform: translate(-50%, -50%);
+}
+
+.stats-title {
+    margin: 0 0 var(--space-3);
+    color: var(--ink);
+    font-size: 1rem;
+    font-weight: 600;
+    text-align: left;
+}
+
+.stats-table {
+    width: 100%;
+    border-collapse: collapse;
+    color: var(--ink-muted);
+    font-size: 0.85rem;
+    font-variant-numeric: tabular-nums;
+}
+
+.stats-table th,
+.stats-table td {
+    padding: var(--space-1) var(--space-2);
+    text-align: right;
+    font-weight: 500;
+}
+
+.stats-table thead th {
+    color: var(--ink-muted);
+    font-size: 0.75rem;
+    font-weight: 600;
+}
+
+.stats-table tbody th {
+    text-align: left;
+    color: var(--ink);
+    font-weight: 600;
+}
+
+.stats-table tbody tr + tr {
+    border-top: 1px solid var(--line);
+}
+
+.stats-clear {
+    min-height: 44px;
+    margin: var(--space-2) 0 0;
+    padding: var(--space-2) var(--space-4);
+    border: 0;
+    border-radius: 6px;
+    color: var(--ink-muted);
+    background: transparent;
+    font: inherit;
+    font-weight: 500;
+    cursor: pointer;
+    touch-action: manipulation;
+}
+
+.stats-clear:focus-visible {
+    color: var(--ink);
+    text-decoration: underline;
+}
+
+.stats-clear-confirm {
+    margin: var(--space-1) 0 0;
+    color: var(--ink-muted);
+    font-size: 0.8rem;
+    font-weight: 500;
+}
+
+.stats-clear-yes {
+    min-height: 44px;
+    padding: var(--space-1) var(--space-3);
+    border: 0;
+    border-radius: 6px;
+    color: var(--error);
+    background: transparent;
+    font: inherit;
+    font-size: 0.8rem;
+    font-weight: 600;
+    cursor: pointer;
+    touch-action: manipulation;
+}
+
+.stats-clear-yes:focus-visible {
     text-decoration: underline;
 }
 

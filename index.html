@@ -60,6 +60,7 @@
             <button id="win-new-game-button" class="primary-button" type="button">New game</button>
             <button id="win-share-result" class="share-button" type="button">Share result</button>
             <button id="win-share-app" class="share-button" type="button">Share app</button>
+            <button id="win-stats-open" class="share-button" type="button">Stats</button>
             <p id="win-share-status" class="share-status" role="status" aria-live="polite"></p>
         </div>
         <div id="play-controls" class="play-controls" role="group" aria-label="Game controls">
@@ -100,9 +101,30 @@
                 <div class="share-actions">
                     <button id="loss-share-result" class="share-button" type="button">Share result</button>
                     <button id="loss-share-app" class="share-button" type="button">Share app</button>
+                    <button id="loss-stats-open" class="share-button" type="button">Stats</button>
                 </div>
                 <p id="loss-share-status" class="share-status" role="status" aria-live="polite"></p>
             </div>
+        </div>
+        <div id="stats-card" class="stats-card" role="dialog" aria-labelledby="stats-title" hidden>
+            <p class="stats-title" id="stats-title">Statistics</p>
+            <table class="stats-table">
+                <thead>
+                    <tr>
+                        <th scope="col">Difficulty</th>
+                        <th scope="col">Started</th>
+                        <th scope="col">Solved</th>
+                        <th scope="col">Lost</th>
+                        <th scope="col">Best</th>
+                        <th scope="col">Avg</th>
+                        <th scope="col">Streak</th>
+                    </tr>
+                </thead>
+                <tbody id="stats-table-body"></tbody>
+            </table>
+            <button type="button" id="stats-clear" class="stats-clear">Clear</button>
+            <p id="stats-clear-confirm" class="stats-clear-confirm" role="status" hidden>Clear all statistics? <button type="button" id="stats-clear-yes" class="stats-clear-yes">Yes, clear</button></p>
+            <button type="button" id="stats-cancel" class="difficulty-cancel">Close</button>
         </div>
     </main>
     <noscript>This Sudoku game requires JavaScript.</noscript>

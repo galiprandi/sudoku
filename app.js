@@ -138,6 +138,135 @@ function clearSavedGame(storage) {
     }
 }
 // ---- End of game-state persistence ----------------------------------------
+
+// ---- Personal statistics ---------------------------------------------------
+// Local-only personal statistics, deliberately self-contained and pure like
+// the persistence block above: extracted and unit-tested by test-offline.js
+// with a mocked localStorage. Nothing in this block references the DOM or
+// mutable game state. One JSON object under the key "sudoku.stats" holds,
+// per difficulty, the counters described in PRODUCT.md. Statistics are
+// updated only when a game ENDS (solved or lost) — never during play.
+// Storage failures degrade silently: statistics simply do not accumulate.
+// The data never leaves the device: no network, no service worker, no
+// share payload ever carries it.
+const STATS_STORAGE_KEY = "sudoku.stats";
+
+function emptyStatsEntry() {
+    return {
+        started: 0,
+        solved: 0,
+        lost: 0,
+        bestSeconds: null,
+        totalSolveSeconds: 0,
+        streak: 0
+    };
+}
+
+function emptyStats() {
+    const stats = {};
+    for (const difficulty of Object.keys(DIFFICULTY_DISPLAY_NAMES)) {
+        stats[difficulty] = emptyStatsEntry();
+    }
+    return stats;
+}
+
+function isValidStatsEntry(entry) {
+    return entry && typeof entry === "object" && !Array.isArray(entry)
+        && Number.isInteger(entry.started) && entry.started >= 0
+        && Number.isInteger(entry.solved) && entry.solved >= 0
+        && Number.isInteger(entry.lost) && entry.lost >= 0
+        && (entry.bestSeconds === null || (Number.isFinite(entry.bestSeconds) && entry.bestSeconds >= 0))
+        && Number.isFinite(entry.totalSolveSeconds) && entry.totalSolveSeconds >= 0
+        && Number.isInteger(entry.streak) && entry.streak >= 0;
+}
+
+// Read the stored statistics object. Anything missing, corrupted, or
+// partially invalid is silently repaired over the zeroed defaults: the
+// stats surface always has a complete per-difficulty shape to display.
+function readStats(storage) {
+    const stats = emptyStats();
+    if (!storage) {
+        return stats;
+    }
+    try {
+        const raw = storage.getItem(STATS_STORAGE_KEY);
+        if (!raw) {
+            return stats;
+        }
+        const parsed = JSON.parse(raw);
+        if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
+            return stats;
+        }
+        for (const difficulty of Object.keys(stats)) {
+            if (isValidStatsEntry(parsed[difficulty])) {
+                stats[difficulty] = {
+                    started: parsed[difficulty].started,
+                    solved: parsed[difficulty].solved,
+                    lost: parsed[difficulty].lost,
+                    bestSeconds: parsed[difficulty].bestSeconds,
+                    totalSolveSeconds: parsed[difficulty].totalSolveSeconds,
+                    streak: parsed[difficulty].streak
+                };
+            }
+        }
+    } catch (error) {
+        // Unavailable storage or corrupted JSON: zeroed defaults.
+    }
+    return stats;
+}
+
+function writeStats(storage, stats) {
+    if (!storage) {
+        return;
+    }
+    try {
+        storage.setItem(STATS_STORAGE_KEY, JSON.stringify(stats));
+    } catch (error) {
+        // Unavailable, blocked, or full storage: statistics simply do not
+        // accumulate — the game never depends on them.
+    }
+}
+
+function clearStats(storage) {
+    if (!storage) {
+        return;
+    }
+    try {
+        storage.removeItem(STATS_STORAGE_KEY);
+    } catch (error) {
+        // Silent degradation, mirroring every other storage path.
+    }
+}
+
+// The one update point for statistics, called only when a game has ENDED.
+// outcome is "solved" or "lost"; solveSeconds is the final elapsed time in
+// seconds. A solved game updates started/solved/best/total/streak; a lost
+// game updates started/lost and resets the streak. Pure: mutates and
+// returns the given stats object, performing no IO itself.
+function recordGameEnd(stats, difficulty, outcome, solveSeconds) {
+    if (!stats || typeof stats !== "object" || !DIFFICULTY_DISPLAY_NAMES[difficulty]) {
+        return stats;
+    }
+    if (!stats[difficulty] || !isValidStatsEntry(stats[difficulty])) {
+        stats[difficulty] = emptyStatsEntry();
+    }
+    const entry = stats[difficulty];
+    entry.started += 1;
+    if (outcome === "solved") {
+        const seconds = Math.max(0, Math.floor(Number.isFinite(solveSeconds) ? solveSeconds : 0));
+        entry.solved += 1;
+        entry.totalSolveSeconds += seconds;
+        entry.bestSeconds = entry.bestSeconds === null
+            ? seconds
+            : Math.min(entry.bestSeconds, seconds);
+        entry.streak += 1;
+    } else if (outcome === "lost") {
+        entry.lost += 1;
+        entry.streak = 0;
+    }
+    return stats;
+}
+// ---- End of personal statistics --------------------------------------------
 // Long-press threshold for the pad note-toggle gesture: long enough that a
 // deliberate tap never trips it, short enough for fast expert play.
 const LONG_PRESS_MS = 450;
@@ -163,6 +292,8 @@ const winNewGameButton = document.getElementById("win-new-game-button");
 const winShareResultButton = document.getElementById("win-share-result");
 const winShareAppButton = document.getElementById("win-share-app");
 const winShareStatusElement = document.getElementById("win-share-status");
+const winStatsOpenButton = document.getElementById("win-stats-open");
+const lossStatsOpenButton = document.getElementById("loss-stats-open");
 const controlNewGameButton = document.getElementById("control-new-game");
 const controlRestartButton = document.getElementById("control-restart");
 const controlPauseButton = document.getElementById("control-pause");
@@ -792,6 +923,16 @@ function render() {
         clearSavedGame(gameStorage());
     }
 
+    // Personal statistics update exactly once per game, at the moment its
+    // end state is entered — solved or lost, never during play. Storage
+    // failures inside writeStats degrade silently: statistics simply do
+    // not accumulate and play is never affected.
+    if (gameLost && !wasGameLost) {
+        writeStats(gameStorage(), recordGameEnd(readStats(gameStorage()), currentDifficulty, "lost", elapsedSeconds));
+    } else if (solved && !gameLost && !wasSolved) {
+        writeStats(gameStorage(), recordGameEnd(readStats(gameStorage()), currentDifficulty, "solved", elapsedSeconds));
+    }
+
     // On entering an end state, focus moves to the one recovery or next
     // action instead of being dropped when the cells disable (F2).
     if (gameLost && !wasGameLost) {
@@ -1002,6 +1143,10 @@ function applyGeneratedGame(generated) {
 }
 
 function startNewGame(difficulty) {
+    // The stats card belongs to endgame surfaces only: a new game is active
+    // play, so the card is force-closed (silently if it was never open).
+    statsCard.hidden = true;
+    statsCardTrigger = null;
     const requested = DIFFICULTY_DISPLAY_NAMES[difficulty] ? difficulty : DEFAULT_DIFFICULTY;
     // Prefer the idle-time pre-generated puzzle: when the slot matches the
     // requested difficulty the new game starts instantly; otherwise the
@@ -1262,6 +1407,124 @@ winShareResultButton.addEventListener("click", () => {
 winShareAppButton.addEventListener("click", () => {
     shareApp(winShareStatusElement);
 });
+// ---- Statistics surface ----------------------------------------------------
+// A small quiet card opened only from the endgame surfaces (win surface,
+// loss overlay) via the "Stats" affordance. It never appears during active
+// play: it only opens while an endgame surface is visible, and it is
+// force-closed whenever a new game begins. Being position:fixed like the
+// difficulty picker, it never moves the board geometry. Dismissal follows
+// the picker's pattern: Close button, Escape, or a click outside.
+const statsCard = document.getElementById("stats-card");
+const statsTableBody = document.getElementById("stats-table-body");
+const statsCancelButton = document.getElementById("stats-cancel");
+const statsClearButton = document.getElementById("stats-clear");
+const statsClearConfirm = document.getElementById("stats-clear-confirm");
+const statsClearYesButton = document.getElementById("stats-clear-yes");
+let statsCardTrigger = null;
+
+function formatStatsTime(seconds) {
+    if (seconds === null || seconds === undefined || !Number.isFinite(seconds)) {
+        return "—";
+    }
+    return formatElapsedTime(seconds);
+}
+
+function fillStatsTable() {
+    const stats = readStats(gameStorage());
+    statsTableBody.replaceChildren();
+    for (const difficulty of Object.keys(DIFFICULTY_DISPLAY_NAMES)) {
+        const entry = stats[difficulty];
+        const rowElement = document.createElement("tr");
+        const headCell = document.createElement("th");
+        headCell.scope = "row";
+        headCell.textContent = DIFFICULTY_DISPLAY_NAMES[difficulty];
+        rowElement.appendChild(headCell);
+        const average = entry.solved > 0 ? entry.totalSolveSeconds / entry.solved : null;
+        for (const text of [
+            String(entry.started),
+            String(entry.solved),
+            String(entry.lost),
+            formatStatsTime(entry.bestSeconds),
+            formatStatsTime(average),
+            String(entry.streak)
+        ]) {
+            const cellElement = document.createElement("td");
+            cellElement.textContent = text;
+            rowElement.appendChild(cellElement);
+        }
+        statsTableBody.appendChild(rowElement);
+    }
+}
+
+function openStatsCard(trigger) {
+    // Statistics belong to the decision moment at the end of a game: the
+    // card only opens while an endgame surface (win or loss) is visible,
+    // so it can never appear during active play.
+    if (winSurface.hidden && lossOverlay.hidden) {
+        return;
+    }
+    statsClearConfirm.hidden = true;
+    statsCardTrigger = trigger;
+    fillStatsTable();
+    statsCard.hidden = false;
+    statsCancelButton.focus();
+}
+
+function closeStatsCard() {
+    statsCard.hidden = true;
+    const trigger = statsCardTrigger;
+    statsCardTrigger = null;
+    if (trigger) {
+        trigger.focus();
+    }
+}
+
+// Dismiss without moving focus, for clicks that land outside the card.
+function dismissStatsCard() {
+    statsCard.hidden = true;
+    statsCardTrigger = null;
+}
+
+winStatsOpenButton.addEventListener("click", (event) => {
+    openStatsCard(event.currentTarget);
+});
+lossStatsOpenButton.addEventListener("click", (event) => {
+    openStatsCard(event.currentTarget);
+});
+statsCancelButton.addEventListener("click", closeStatsCard);
+// The quiet Clear affordance clears only the "sudoku.stats" key, gated by
+// an inline confirm line: first tap reveals the confirmation, the inline
+// "Yes, clear" performs it. No board geometry is ever affected.
+statsClearButton.addEventListener("click", () => {
+    statsClearConfirm.hidden = false;
+    statsClearYesButton.focus();
+});
+statsClearYesButton.addEventListener("click", () => {
+    clearStats(gameStorage());
+    statsClearConfirm.hidden = true;
+    fillStatsTable();
+    statsCancelButton.focus();
+});
+statsCard.addEventListener("keydown", (event) => {
+    if (event.key === "Escape") {
+        event.preventDefault();
+        closeStatsCard();
+    }
+});
+document.addEventListener("click", (event) => {
+    if (statsCard.hidden) {
+        return;
+    }
+    if (statsCard.contains(event.target)) {
+        return;
+    }
+    if (statsCardTrigger && statsCardTrigger.contains(event.target)) {
+        return;
+    }
+    dismissStatsCard();
+});
+// ---- End of statistics surface ---------------------------------------------
+
 difficultyCancelButton.addEventListener("click", closeDifficultyPicker);
 for (const optionButton of difficultyOptionButtons) {
     optionButton.addEventListener("click", () => {

@@ -670,6 +670,199 @@ function runPersistenceUnitTests() {
         readSavedGame(null) === null && readSavedGame(undefined) === null);
 }
 
+// ---- Statistics unit tests --------------------------------------------------
+// The statistics module in app.js is a deliberately self-contained pure
+// block (between the "Personal statistics" markers). It is extracted here
+// and exercised against a mock of window.localStorage — no browser needed —
+// covering the end-of-game updates per difficulty, streak reset on loss,
+// best-time tracking, and silent storage failure.
+
+function loadStatsModule() {
+    const source = fs.readFileSync(path.join(ROOT, "app.js"), "utf8");
+    // The stats block depends on DIFFICULTY_DISPLAY_NAMES, which lives in
+    // the persistence block; extract both blocks together.
+    const persistenceStart = source.indexOf("// ---- Game-state persistence");
+    const persistenceEnd = source.indexOf("// ---- End of game-state persistence");
+    const statsStart = source.indexOf("// ---- Personal statistics");
+    const statsEnd = source.indexOf("// ---- End of personal statistics");
+    if (persistenceStart === -1 || persistenceEnd === -1 || statsStart === -1 || statsEnd === -1) {
+        throw new Error("statistics block markers not found in app.js");
+    }
+    const persistenceBlock = source.slice(persistenceStart, persistenceEnd);
+    const statsBlock = source.slice(statsStart, statsEnd);
+    return new Function(`${persistenceBlock}\n${statsBlock}
+        return { STATS_STORAGE_KEY, emptyStats, emptyStatsEntry, readStats, writeStats, clearStats, recordGameEnd };`)();
+}
+
+function runStatsUnitTests() {
+    console.log("\n== Statistics unit tests (mock localStorage, no browser) ==");
+    const statsModule = loadStatsModule();
+    const {
+        STATS_STORAGE_KEY, emptyStats, readStats, writeStats, clearStats, recordGameEnd
+    } = statsModule;
+
+    // -- Key and shape --------------------------------------------------------
+    check("stats unit: the documented key is sudoku.stats", STATS_STORAGE_KEY === "sudoku.stats");
+    const zeroed = emptyStats();
+    check("stats unit: fresh stats carry one zeroed entry per difficulty",
+        ["easy", "medium", "hard", "expert", "master"].every((difficulty) =>
+            zeroed[difficulty]
+            && zeroed[difficulty].started === 0
+            && zeroed[difficulty].solved === 0
+            && zeroed[difficulty].lost === 0
+            && zeroed[difficulty].bestSeconds === null
+            && zeroed[difficulty].totalSolveSeconds === 0
+            && zeroed[difficulty].streak === 0));
+
+    // -- End-of-game updates per difficulty -------------------------------------
+    {
+        const storage = mockStorage();
+        let stats = readStats(storage);
+        // Solved hard game in 600 seconds.
+        writeStats(storage, recordGameEnd(readStats(storage), "hard", "solved", 600));
+        stats = readStats(storage);
+        check("stats unit: a solved game updates started/solved/best/total/streak",
+            stats.hard.started === 1
+            && stats.hard.solved === 1
+            && stats.hard.bestSeconds === 600
+            && stats.hard.totalSolveSeconds === 600
+            && stats.hard.streak === 1
+            && stats.hard.lost === 0,
+            JSON.stringify(stats.hard));
+        // Other difficulties untouched.
+        check("stats unit: other difficulties are untouched by a hard-game update",
+            stats.easy.started === 0 && stats.master.started === 0);
+        // A second solved game accumulates averages and streaks.
+        writeStats(storage, recordGameEnd(readStats(storage), "hard", "solved", 300));
+        stats = readStats(storage);
+        check("stats unit: a second solve accumulates totals and improves the best time",
+            stats.hard.started === 2
+            && stats.hard.solved === 2
+            && stats.hard.bestSeconds === 300
+            && stats.hard.totalSolveSeconds === 900
+            && stats.hard.streak === 2,
+            JSON.stringify(stats.hard));
+    }
+
+    // -- Best-time tracking: slower solves never degrade the best -------------
+    {
+        const storage = mockStorage();
+        writeStats(storage, recordGameEnd(readStats(storage), "easy", "solved", 200));
+        writeStats(storage, recordGameEnd(readStats(storage), "easy", "solved", 450));
+        const stats = readStats(storage);
+        check("stats unit: a slower solve never degrades the best time",
+            stats.easy.bestSeconds === 200 && stats.easy.totalSolveSeconds === 650,
+            JSON.stringify(stats.easy));
+    }
+
+    // -- Streak reset on loss ---------------------------------------------------
+    {
+        const storage = mockStorage();
+        writeStats(storage, recordGameEnd(readStats(storage), "master", "solved", 800));
+        writeStats(storage, recordGameEnd(readStats(storage), "master", "solved", 700));
+        writeStats(storage, recordGameEnd(readStats(storage), "master", "lost", 150));
+        const stats = readStats(storage);
+        check("stats unit: a loss updates started/lost and resets the streak",
+            stats.master.started === 3
+            && stats.master.lost === 1
+            && stats.master.streak === 0
+            && stats.master.solved === 2
+            && stats.master.bestSeconds === 700,
+            JSON.stringify(stats.master));
+        // The lost time never enters the solve-time totals.
+        check("stats unit: a loss contributes nothing to solve-time totals or best",
+            stats.master.totalSolveSeconds === 1500,
+            JSON.stringify(stats.master));
+        // A fresh streak builds again after the loss.
+        writeStats(storage, recordGameEnd(readStats(storage), "master", "solved", 900));
+        check("stats unit: the streak rebuilds from one after a loss",
+            readStats(storage).master.streak === 1);
+    }
+
+    // -- Updates only at game end: recordGameEnd is the single mutation point.
+    //    No mutation during play is structurally enforced by the module being
+    //    invoked only from the endgame transition in render(); the unit
+    //    evidence here is that repeated reads without recordGameEnd never
+    //    change the stored object. ------------------------------------------
+    {
+        const storage = mockStorage();
+        writeStats(storage, recordGameEnd(readStats(storage), "medium", "solved", 100));
+        const before = storage.getItem(STATS_STORAGE_KEY);
+        readStats(storage);
+        readStats(storage);
+        check("stats unit: reads never mutate the stored statistics",
+            storage.getItem(STATS_STORAGE_KEY) === before);
+    }
+
+    // -- Corrupted data repair ---------------------------------------------------
+    {
+        const storage = mockStorage();
+        storage.setItem(STATS_STORAGE_KEY, "{broken json");
+        const stats = readStats(storage);
+        check("stats unit: corrupted JSON degrades silently to zeroed stats",
+            stats.hard.started === 0 && stats.hard.bestSeconds === null);
+        storage.setItem(STATS_STORAGE_KEY, JSON.stringify({
+            easy: { started: 2, solved: 1, lost: 1, bestSeconds: 120, totalSolveSeconds: 120, streak: 1 },
+            hard: { started: -4, solved: "x" }
+        }));
+        const repaired = readStats(storage);
+        check("stats unit: valid entries survive and invalid entries are zeroed",
+            repaired.easy.started === 2 && repaired.easy.bestSeconds === 120
+            && repaired.hard.started === 0 && repaired.medium.started === 0,
+            JSON.stringify({ easy: repaired.easy, hard: repaired.hard }));
+    }
+
+    // -- Unknown difficulty rejection -------------------------------------------
+    {
+        const stats = emptyStats();
+        const result = recordGameEnd(stats, "impossible", "solved", 100);
+        check("stats unit: an unknown difficulty is rejected without mutation",
+            result.impossible === undefined && result.easy.started === 0);
+    }
+
+    // -- Silent storage failure --------------------------------------------------
+    {
+        const blockedWrite = mockStorage({ throwOnWrite: true });
+        let threw = false;
+        try {
+            writeStats(blockedWrite, recordGameEnd(emptyStats(), "easy", "solved", 100));
+            clearStats(blockedWrite);
+        } catch (error) {
+            threw = true;
+        }
+        check("stats unit: write/clear failures degrade silently (statistics simply do not accumulate)",
+            threw === false && blockedWrite.data.has(STATS_STORAGE_KEY) === false);
+
+        const blockedRead = mockStorage({ throwOnRead: true });
+        let readThrew = false;
+        let result = "unset";
+        try {
+            result = readStats(blockedRead);
+        } catch (error) {
+            readThrew = true;
+        }
+        check("stats unit: read failures degrade silently to zeroed stats",
+            readThrew === false && result !== null && result.easy.started === 0);
+
+        check("stats unit: absent storage degrades silently",
+            readStats(null).hard.streak === 0 && readStats(undefined).master.solved === 0);
+    }
+
+    // -- Round-trip and clear ------------------------------------------------------
+    {
+        const storage = mockStorage();
+        writeStats(storage, recordGameEnd(readStats(storage), "expert", "lost", 0));
+        const roundTripped = readStats(storage);
+        check("stats unit: round-trip through the real JSON format preserves entries",
+            roundTripped.expert.lost === 1 && roundTripped.expert.started === 1);
+        check("stats unit: statistics live under the single documented key",
+            storage.data.has(STATS_STORAGE_KEY) && storage.data.size === 1);
+        clearStats(storage);
+        check("stats unit: clearing removes only the sudoku.stats key",
+            storage.data.has(STATS_STORAGE_KEY) === false);
+    }
+}
+
 // ---- Main ------------------------------------------------------------------
 
 async function main() {
@@ -679,6 +872,8 @@ async function main() {
     runPregeneratorUnitTests();
 
     runPersistenceUnitTests();
+
+    runStatsUnitTests();
     fs.mkdirSync(SHOT_DIR, { recursive: true });
     const chromiumBinary = process.argv.includes("--chromium")
         ? process.argv[process.argv.indexOf("--chromium") + 1]
