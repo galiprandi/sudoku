@@ -202,6 +202,28 @@ async function navigate(cdp, sessionId, url) {
     await loaded;
 }
 
+// Node-side reconstruction of the exact share string for unit coverage.
+// The date is the zero-padded local calendar date, matching app.js.
+function expectedShareText(difficultyName, outcome, totalSeconds, givens) {
+    const now = new Date();
+    const date = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
+    const minutes = String(Math.floor(totalSeconds / 60)).padStart(2, "0");
+    const seconds = String(totalSeconds % 60).padStart(2, "0");
+    return `Sudoku — ${difficultyName} — ${givens} givens — ${outcome} — ${minutes}:${seconds} — ${date}`;
+}
+
+// Freezes the elapsed timer page-side so the exact string is deterministic,
+// reads the share text, then restores the live value.
+function readShareTextWithElapsed(seconds) {
+    return `(() => {
+        const savedElapsed = elapsedSeconds;
+        elapsedSeconds = ${seconds};
+        const text = resultShareText();
+        elapsedSeconds = savedElapsed;
+        return text;
+    })()`;
+}
+
 // Page-side helpers run inside the browser ------------------------------------------------
 
 const PAGE_HELPERS = `
@@ -359,6 +381,12 @@ async function main() {
             await evaluate(cdp, sessionId, `Number((document.getElementById("mistake-counter").textContent.match(/Mistakes (\\d)\\//) || [])[1])`) === 3);
         check("loss shows the floating overlay",
             await evaluate(cdp, sessionId, `document.getElementById("loss-overlay").hidden`) === false);
+
+        // Unit coverage: exact share string on a loss, frozen at 754s.
+        const lossGivens = await evaluate(cdp, sessionId, `currentGivensCount`);
+        check("share string (lost) matches exact format with givens and date",
+            await evaluate(cdp, sessionId, readShareTextWithElapsed(754)) === expectedShareText("Medium", "Lost", 754, lossGivens),
+            `got: ${await evaluate(cdp, sessionId, readShareTextWithElapsed(754))}, expected: ${expectedShareText("Medium", "Lost", 754, lossGivens)}`);
         check("loss overlay offers restart-same-puzzle",
             await evaluate(cdp, sessionId, `document.getElementById("restart-button").offsetParent !== null`) === true);
         check("loss overlay offers start-new-game",
@@ -445,6 +473,17 @@ async function main() {
             firstCellWasEmpty
                 ? await evaluate(cdp, sessionId, `/digit 5|incorrect/.test(document.querySelectorAll(".cell")[0].getAttribute("aria-label"))`)
                 : true);
+
+        // Unit coverage: exact share string mid-game (in-progress outcome).
+        // Mid-game the outcome resolves to "Solved" unless the game is lost;
+        // the givens count must match the freshly generated Hard puzzle.
+        const hardGivens = await evaluate(cdp, sessionId, `currentGivensCount`);
+        const countedGivens = await evaluate(cdp, sessionId, `currentPuzzle.flat().filter((v) => v !== 0).length`);
+        check("givens count is cached from the active puzzle grid at game start",
+            hardGivens === countedGivens && hardGivens > 0, `cached ${hardGivens}, grid ${countedGivens}`);
+        check("share string (in progress) matches exact format with givens and date",
+            await evaluate(cdp, sessionId, readShareTextWithElapsed(83)) === expectedShareText("Hard", "Solved", 83, hardGivens),
+            `got: ${await evaluate(cdp, sessionId, readShareTextWithElapsed(83))}, expected: ${expectedShareText("Hard", "Solved", 83, hardGivens)}`);
 
         // -- Phase 2b: notes demotion, stable geometry ------------------------
         console.log("\n== Phase 2b: notes control demotion and geometry ==");
@@ -691,6 +730,12 @@ async function main() {
             `typed ${typed} digits`);
         check("offline: win stays subtle — inline message, inline surface",
             await evaluate(cdp, sessionId, `document.getElementById("message").textContent.trim() === "Puzzle solved." && document.getElementById("win-surface").offsetParent !== null && document.getElementById("loss-overlay").hidden`) === true);
+
+        // Unit coverage: exact share string on a solved board (Expert puzzle).
+        const expertGivens = await evaluate(cdp, sessionId, `currentGivensCount`);
+        check("share string (solved) matches exact format with givens and date",
+            await evaluate(cdp, sessionId, readShareTextWithElapsed(634)) === expectedShareText("Expert", "Solved", 634, expertGivens),
+            `got: ${await evaluate(cdp, sessionId, readShareTextWithElapsed(634))}, expected: ${expectedShareText("Expert", "Solved", 634, expertGivens)}`);
         check("win surface offers a reachable new-game path",
             await evaluate(cdp, sessionId, `document.getElementById("win-new-game-button").offsetParent !== null`) === true);
         const winLayout = JSON.parse(await evaluate(cdp, sessionId, `(() => {
