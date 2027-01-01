@@ -458,40 +458,6 @@ h1 {
     background: var(--accent-tint);
 }
 
-/* Notes power tools: same subdued idiom as the notes toggle — quiet text
-   affordances filling the pad's last row, fixed geometry, state never
-   moving the layout. The disabled undo keeps its slot (stable geometry). */
-.notes-tool-button {
-    min-height: 48px;
-    margin: 0;
-    border: 0;
-    border-radius: 6px;
-    color: var(--ink-muted);
-    background: transparent;
-    font: inherit;
-    font-size: 0.8rem;
-    font-weight: 500;
-    cursor: pointer;
-    touch-action: manipulation;
-    user-select: none;
-}
-
-.notes-tool-button:focus-visible {
-    outline: 2px solid var(--focus);
-    outline-offset: -2px;
-}
-
-.notes-tool-button:disabled {
-    color: var(--line);
-    cursor: default;
-}
-
-@media (hover: hover) {
-    .notes-tool-button:hover:not(:disabled) {
-        background: var(--hover-tint);
-    }
-}
-
 /* The notes tool menu: a small fixed popover in the difficulty-picker
    idiom — centered, overlaying rather than reflowing, so board and pad
    geometry never move. No transitions, no shadows. */

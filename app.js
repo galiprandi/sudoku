@@ -371,9 +371,10 @@ function clearNotesInScope(notes, scope, selectedIndex) {
 }
 
 // Undo composition: the tools mutate notes in bulk, so each action takes
-// a flat snapshot beforehand and can hand it back for restoration. This is
-// the simple single-action undo the pitch allows in the absence of a
-// general undo stack — one level deep, invalidated by any new game.
+// a flat snapshot beforehand and can hand it back for restoration. There
+// is deliberately no general undo stack in the product, so this is the
+// pitch-sanctioned simple confirmation-free composition: one level deep,
+// invalidated by any new game.
 function snapshotNotes(notes) {
     return notes.map((cellNotes) => [...cellNotes]);
 }
@@ -1042,7 +1043,6 @@ function render() {
     // for the frame in which it was set, then the line falls back to its
     // solved/empty steady state. The loss outcome never renders here.
     messageElement.textContent = toolMessageHold || (solved && !gameLost ? "Puzzle solved." : "");
-    updateNotesUndoControl();
     boardElement.classList.toggle("sudoku-board--complete", solved && !gameLost);
     boardElement.classList.toggle("sudoku-board--locked", gameLost);
 
@@ -1528,7 +1528,16 @@ numberPadElement.appendChild(eraseButton);
 // the third grid slot of the pad's last row (erase spans the first two).
 numberPadElement.appendChild(notesToggleButton);
 
+// Shared between the tap listener and the tools wiring below: set by the
+// long-press when the menu opened, so the trailing click is suppressed
+// instead of toggling notes mode (same contract as the pad digits).
+let notesToolsLongPressFired = false;
+
 notesToggleButton.addEventListener("click", () => {
+    if (notesToolsLongPressFired) {
+        notesToolsLongPressFired = false;
+        return;
+    }
     toggleNotesMode();
     if (selectedIndex !== null) {
         cells[selectedIndex].focus();
@@ -1536,11 +1545,13 @@ notesToggleButton.addEventListener("click", () => {
 });
 
 // ---- Notes power tools wiring ------------------------------------------------
-// Two quiet text affordances complete the input cluster's bottom row, in
-// the same subdued idiom as the notes toggle. Both follow the pad's
-// long-press contract: a tap runs the primary action, a long-press
-// (touch/pen only) opens a small secondary menu — fill all / clear all /
-// clear unit / undo of the last bulk action. The tools mutate only notes,
+// The tools compose with the existing notes control exactly as the pad
+// digits compose with notes mode: a tap on the Notes button still only
+// toggles notes mode, and a long-press (touch/pen only, same ~450ms
+// contract) or Alt+ArrowDown on it opens the notes tools menu — fill all,
+// clear all, clear the selected cell's unit, and a one-level undo. No new
+// persistent chrome exists: the tools are deliberately invisible in the
+// geometry, like long-press pencilling itself. They mutate only notes,
 // never entries or givens, and never look at the solution: they are a
 // candidate scanner, not a solver or a hint.
 
@@ -1633,8 +1644,6 @@ toolMenu.className = "notes-tool-menu";
 toolMenu.setAttribute("role", "menu");
 toolMenu.hidden = true;
 document.body.appendChild(toolMenu);
-// hoisted-var: null until the tools row is built below; closeToolMenu is
-// safe to call before that because resetGameState only runs after start.
 var toolMenuOpener = null;
 
 function closeToolMenu(refocus = true) {
@@ -1692,18 +1701,9 @@ function openToolMenu(opener, entries) {
     }
 }
 
-function toolMenuEntries(kind) {
-    if (kind === "fill") {
-        return [
-            { label: "Fill all notes", action: performAutoFillNotes },
-            {
-                label: notesUndoLabel || "Undo",
-                action: performNotesUndo,
-                disabled: notesUndoSnapshot === null
-            }
-        ];
-    }
+function toolMenuEntries() {
     return [
+        { label: "Fill all notes", action: performAutoFillNotes },
         { label: "Clear all notes", action: () => performClearNotes("all") },
         {
             label: "Clear notes in unit",
@@ -1711,98 +1711,47 @@ function toolMenuEntries(kind) {
             disabled: selectedIndex === null
         },
         {
-            label: notesUndoLabel || "Undo",
+            label: notesUndoLabel || "Undo notes action",
             action: performNotesUndo,
             disabled: notesUndoSnapshot === null
         }
     ];
 }
 
-function makeNotesToolButton(id, label, primaryAction, menuKind) {
-    const button = document.createElement("button");
-    button.type = "button";
-    button.id = id;
-    button.className = "notes-tool-button";
-    button.textContent = label;
-    button.setAttribute("aria-label", `${label}. Long-press for options.`);
-
-    let longPressTimer = null;
-    let longPressFired = false;
-    const cancelLongPress = () => {
-        if (longPressTimer !== null) {
-            clearTimeout(longPressTimer);
-            longPressTimer = null;
+// The notes toggle carries the tools: a long-press (touch/pen only, the
+// exact pad-digit contract) or Alt+ArrowDown opens the menu; a tap remains
+// the pure mode toggle. The trailing click after a long-press is swallowed
+// exactly once so the gesture never also flips notes mode.
+{
+    let toolsLongPressTimer = null;
+    const cancelToolsLongPress = () => {
+        if (toolsLongPressTimer !== null) {
+            clearTimeout(toolsLongPressTimer);
+            toolsLongPressTimer = null;
         }
     };
 
-    // Same long-press contract as the pad digits: touch/pen only, a normal
-    // tap never trips it, and once the menu opened the trailing click is
-    // suppressed so the primary action never double-fires.
-    button.addEventListener("pointerdown", (event) => {
+    notesToggleButton.addEventListener("pointerdown", (event) => {
         if (event.pointerType !== "touch" && event.pointerType !== "pen") {
             return;
         }
-        longPressFired = false;
-        cancelLongPress();
-        longPressTimer = setTimeout(() => {
-            longPressTimer = null;
-            longPressFired = true;
-            openToolMenu(button, toolMenuEntries(menuKind));
+        cancelToolsLongPress();
+        toolsLongPressTimer = setTimeout(() => {
+            toolsLongPressTimer = null;
+            notesToolsLongPressFired = true;
+            openToolMenu(notesToggleButton, toolMenuEntries());
         }, TOOL_MENU_LONG_PRESS_MS);
     });
-    button.addEventListener("pointerup", cancelLongPress);
-    button.addEventListener("pointercancel", cancelLongPress);
-    button.addEventListener("pointerleave", cancelLongPress);
+    notesToggleButton.addEventListener("pointerup", cancelToolsLongPress);
+    notesToggleButton.addEventListener("pointercancel", cancelToolsLongPress);
+    notesToggleButton.addEventListener("pointerleave", cancelToolsLongPress);
 
-    button.addEventListener("click", () => {
-        if (!longPressFired) {
-            primaryAction();
-            if (selectedIndex !== null) {
-                cells[selectedIndex].focus();
-            }
-        }
-        longPressFired = false;
-    });
-
-    // Keyboard parity for the secondary menu: Alt+ArrowDown (or the
-    // context-menu style Shift+F10 is overkill here) opens the same menu
-    // without the long-press, keeping the tool keyboard-accessible.
-    button.addEventListener("keydown", (event) => {
+    notesToggleButton.addEventListener("keydown", (event) => {
         if (event.altKey && event.key === "ArrowDown") {
             event.preventDefault();
-            openToolMenu(button, toolMenuEntries(menuKind));
+            openToolMenu(notesToggleButton, toolMenuEntries());
         }
     });
-    return button;
-}
-
-// The tools row completes the pad rectangle: fill, clear, and the
-// one-level undo. Undo is always in place (stable geometry) but disabled
-// whenever there is no bulk action to take back.
-const notesFillButton = makeNotesToolButton("notes-fill", "Fill notes", performAutoFillNotes, "fill");
-const notesClearButton = makeNotesToolButton("notes-clear", "Clear notes", () => performClearNotes("all"), "clear");
-const notesUndoButton = document.createElement("button");
-notesUndoButton.type = "button";
-notesUndoButton.id = "notes-undo";
-notesUndoButton.className = "notes-tool-button";
-notesUndoButton.textContent = "Undo";
-notesUndoButton.disabled = true;
-notesUndoButton.addEventListener("click", () => {
-    performNotesUndo();
-    if (selectedIndex !== null) {
-        cells[selectedIndex].focus();
-    }
-});
-numberPadElement.appendChild(notesFillButton);
-numberPadElement.appendChild(notesClearButton);
-numberPadElement.appendChild(notesUndoButton);
-
-function updateNotesUndoControl() {
-    const available = notesUndoSnapshot !== null && !boardLocked;
-    notesUndoButton.disabled = !available;
-    notesUndoButton.setAttribute("aria-label", available
-        ? `${notesUndoLabel || "Undo notes action"}`
-        : "Undo notes action (nothing to undo)");
 }
 restartButton.addEventListener("click", restartGame);
 newGameButton.addEventListener("click", handleNewGameClick);
