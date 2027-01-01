@@ -12,11 +12,11 @@ The primary user is a **recurrent player already familiar with Sudoku**: someone
 
 ## Product Purpose
 
-A classic 9×9 Sudoku game in the browser — playable, installable as a PWA, and working offline. Success means a recurrent player can start a puzzle in seconds, read the board effortlessly, and finish long sessions without visual fatigue or fighting the interface. This pitch's purpose is to redesign the existing interface as a **quiet, minimalist, low-fatigue instrument** for that player; gameplay scope is unchanged.
+A classic 9×9 Sudoku game in the browser — playable, installable as a PWA, and working offline. Success means a recurrent player can start a puzzle in seconds, read the board effortlessly, and finish long sessions without visual fatigue or fighting the interface. This pitch's purpose is to redesign the existing interface in a **clean, light, committed-blue design language** — the clarity and hierarchy of an everyday polished Sudoku app — for that player; gameplay scope is unchanged.
 
 ## Positioning
 
-A **board-first instrument, not a tutorial page**: the board and input controls dominate the screen, chrome is compact and stable, and long-session ergonomics (muscle-memory placement, calm visual language) outrank first-time-user handholding. A neighboring Sudoku app could copy this only by deliberately sacrificing newcomer scaffolding for recurrent-user efficiency.
+A **board-first polished everyday app, not a tutorial page**: the board and input controls dominate the screen as clean white rounded cards on a light neutral ground, chrome is compact and stable, and long-session ergonomics (muscle-memory placement, clear committed-blue visual language) outrank first-time-user handholding. A neighboring Sudoku app could copy this only by deliberately sacrificing newcomer scaffolding for recurrent-user efficiency.
 
 ## Operating Context
 
@@ -54,8 +54,8 @@ Confirmed constraints:
 ## Brand Commitments
 
 - Name: **Sudoku** (application name, title, manifest identity — unchanged).
-- Voice: quiet, restrained, utilitarian. Controls name their action plainly; no promotional copy.
-- The interface's character is an instrument: board-first, low-fatigue, one restrained accent language, muted surfaces, no saturated decorative color or visual noise.
+- Voice: plain, clear, utilitarian. Controls name their action plainly; no promotional copy.
+- The interface's character is a polished everyday Sudoku app: board-first, light and clean, one committed blue family carrying selection and interaction, white rounded cards with soft shadows, no decorative color or visual noise.
 
 ## Evidence on Hand
 
@@ -73,7 +73,7 @@ Confirmed constraints:
 
 1. **Board first.** The board is the product; everything else is chrome that must earn its pixels.
 2. **Recurrent-user efficiency over newcomer explanation** when they conflict — but never over accessibility.
-3. **Quiet by default.** Low visual fatigue beats visual stimulation; one restrained accent, muted surfaces, no decoration for decoration's sake.
+3. **Clear by default.** Legibility and hierarchy beat visual stimulation; one committed blue family, light surfaces, soft shadows, no decoration for decoration's sake.
 4. **Stable geometry.** Controls live in fixed places; state changes state, not layout.
 5. **Understandable without being taught.** A newcomer may need a moment, but never needs to guess what a control does. (The on-screen help disclosure was removed by the expert-oriented chrome simplification; the product deliberately ships no help/rules surface.)
 

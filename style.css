@@ -1,35 +1,36 @@
 /* Sudoku board styles — maintained by the AI factory lifecycle */
-/* Quiet-instrument system: one restrained accent, muted neutrals, no
-   decorative depth. Tokens carry every color and spacing value; semantic
-   colors (error, success) are reserved for their meaning and never used
-   as decoration. Zones: status band (in-game instruments only), board,
-   always-available quiet play-time control row (New game / Restart /
-   Pause / Share), input cluster. Endgame surfaces (the loss overlay and
-   the win surface) keep their own restart/new-game/share actions; the
-   pause overlay is the one other floating layer. During play no state
-   change ever reflows the page — the control row is in the layout from
-   initial load — and the one in-flow insertion is the win surface at
-   endgame, which yields only the (by then inert) number pad by a single
-   row. */
+/* Committed-blue system: a light, clean, polished everyday Sudoku world.
+   One saturated blue family carries selection, interaction and the pad;
+   white rounded cards float on a soft gray-blue page with soft shadows.
+   Semantic red (conflicts/mistakes) and green (success) are reserved for
+   their meaning and never used as decoration. Zones: status band, board
+   card, bottom action row (New game / Restart / Pause / Share), number
+   pad. During play no state change ever reflows the page — every surface
+   state is reserved from initial load — and the one in-flow insertion is
+   the win surface at endgame, which yields only the (by then inert) pad
+   by a single row. Motion is minimal and compositor-friendly (press
+   feedback, overlay fade) and fully disabled under reduced motion. */
 
 :root {
-    --page: #eef0f3;
+    --page: #eef2f7;
     --surface: #ffffff;
     --ink: #1f2937;
-    --ink-muted: #5a6472;
-    --accent: #38648f;
-    --accent-deep: #2f5a85;
-    --accent-tint: #d9e3f0;
-    --hover-tint: #e8eef6;
-    --peer-tint: #eef2f7;
-    --same-tint: #ccd9e8;
-    --error: #b3261e;
-    --error-tint: #f8ebea;
-    --conflict-tint: #f6e3df;
-    --success: #226b47;
-    --line: #d3d8de;
-    --line-strong: #4a5462;
-    --focus: #1f5c96;
+    --ink-muted: #5b6675;
+    --accent: #1a73e8;
+    --accent-deep: #1557b8;
+    --accent-tint: #d3e3fc;
+    --hover-tint: #eaf1fc;
+    --peer-tint: #e8f0fe;
+    --same-tint: #c9dcfb;
+    --error: #c5221f;
+    --error-tint: #fce8e6;
+    --conflict-tint: #f9e2e0;
+    --success: #188038;
+    --line: #dde4ec;
+    --line-strong: #3c4450;
+    --focus: #1a73e8;
+    --shadow-card: 0 2px 6px rgba(15, 23, 42, 0.08), 0 10px 24px rgba(15, 23, 42, 0.06);
+    --shadow-soft: 0 1px 3px rgba(15, 23, 42, 0.07);
     --space-1: 4px;
     --space-2: 8px;
     --space-3: 12px;
@@ -86,7 +87,7 @@ h1 {
     margin: 0;
     color: var(--ink);
     font-size: 1.25rem;
-    font-weight: 600;
+    font-weight: 700;
 }
 
 .status-group {
@@ -125,7 +126,8 @@ h1 {
     font-weight: 600;
 }
 
-/* Zone 2: the board — the dominant object. */
+/* Zone 2: the board — the dominant object, a white rounded card with a
+   soft shadow floating on the gray-blue page. */
 .sudoku-board {
     display: flex;
     flex-direction: column;
@@ -134,8 +136,9 @@ h1 {
     margin: 0;
     overflow: hidden;
     border: 2px solid var(--line-strong);
-    border-radius: 6px;
+    border-radius: 12px;
     background: var(--surface);
+    box-shadow: var(--shadow-card);
     /* Kill double-tap zoom during fast play; pinch zoom on the page is
        unaffected because manipulation only drops the double-tap gesture. */
     touch-action: manipulation;
@@ -159,11 +162,12 @@ h1 {
     color: var(--accent);
     background: var(--surface);
     font-family: inherit;
-    font-size: 1.75rem;
+    font-size: clamp(1rem, 5.7vw, 1.8rem);
     font-weight: 600;
     cursor: pointer;
     touch-action: manipulation;
     user-select: none;
+    transition: background-color 120ms ease;
 }
 
 /* Hover tints are pointer affordances: on touch devices they only leave
@@ -203,8 +207,9 @@ h1 {
 
     .pad-button--complete:hover {
         color: var(--ink-muted);
-        border-color: var(--line);
+        border-color: transparent;
         background: var(--page);
+        opacity: 0.55;
     }
 
     .notes-toggle:hover {
@@ -212,8 +217,8 @@ h1 {
     }
 
     .notes-toggle--active:hover {
-        color: var(--accent-deep);
-        background: var(--accent-tint);
+        color: var(--surface);
+        background: var(--accent-deep);
     }
 
     .difficulty-option:hover {
@@ -226,12 +231,17 @@ h1 {
     }
 
     .control-button:hover {
-        background: var(--hover-tint);
+        background: var(--accent-deep);
     }
 
     .control-button--active:hover {
+        color: var(--surface);
+        background: var(--accent-deep);
+    }
+
+    .control-button--secondary:hover {
         color: var(--accent-deep);
-        background: var(--accent-tint);
+        background: var(--hover-tint);
     }
 
     .primary-button:hover {
@@ -301,7 +311,7 @@ h1 {
    anything. The loss outcome never renders here — it gets the overlay. */
 .status-message {
     min-height: 1.5em;
-    margin: var(--space-2) 0;
+    margin: var(--space-1) 0;
     color: var(--success);
     font-size: 0.95rem;
     font-weight: 600;
@@ -311,9 +321,9 @@ h1 {
     border-color: var(--success);
 }
 
-/* Smart highlighting: quiet scanning aids. Ordering matters — peer is
-   subtlest, same-value stronger, conflict strongest, error overrides
-   conflict (a wrong entry always reads as an error); the selected cell
+/* Smart highlighting: scanning aids in the blue family. Ordering matters —
+   peer is subtlest, same-value stronger, conflict red-tinted, error
+   strongest (a wrong entry always reads as an error); the selected cell
    stays distinct via its inset ring. */
 .cell--peer {
     background: var(--peer-tint);
@@ -325,12 +335,14 @@ h1 {
 
 .cell--conflict,
 .cell--conflict.cell--selected {
+    color: var(--error);
     background: var(--conflict-tint);
 }
 
 .cell--error,
 .cell--error.cell--conflict,
 .cell--error.cell--selected {
+    color: var(--error);
     background: var(--error-tint);
 }
 
@@ -365,9 +377,10 @@ h1 {
     z-index: 2;
 }
 
-/* Zone 3: input cluster — keypad-order digits, erase with a visible word,
-   and the notes toggle in the same grid, so placement stays identical in
-   every state and every session. */
+/* Zone 3: input cluster — big rounded tiles. Digit keys are filled blue
+   (the committed blue family carries the pad); erase and notes are
+   matching soft-blue tiles in the same grid so placement stays identical
+   in every state and every session. */
 .number-pad {
     display: grid;
     grid-template-columns: repeat(3, 1fr);
@@ -383,13 +396,13 @@ h1 {
     align-items: center;
     justify-content: center;
     min-width: 44px;
-    min-height: 48px;
+    min-height: 56px;
     margin: 0;
     padding: var(--space-1);
-    border: 1px solid var(--line-strong);
-    border-radius: 6px;
-    color: var(--accent);
-    background: var(--surface);
+    border: 1px solid transparent;
+    border-radius: 12px;
+    color: var(--surface);
+    background: var(--accent);
     font-family: inherit;
     font-size: 1.25rem;
     font-weight: 600;
@@ -397,29 +410,44 @@ h1 {
     cursor: pointer;
     touch-action: manipulation;
     user-select: none;
+    box-shadow: var(--shadow-soft);
+}
+
+/* Press feedback: compositor-friendly transform only. */
+.pad-button:active {
+    transform: translateY(1px);
 }
 
 .pad-button:focus-visible {
-    background: var(--hover-tint);
+    outline: 2px solid var(--focus);
+    outline-offset: 2px;
 }
 
 .pad-button--erase {
     grid-column: span 2;
-    color: var(--ink-muted);
+    color: var(--accent-deep);
+    background: var(--peer-tint);
     font-size: 1rem;
 }
 
 .pad-button__count {
-    color: var(--ink-muted);
+    color: rgba(255, 255, 255, 0.85);
     font-size: 0.7rem;
     font-weight: 500;
+    font-variant-numeric: tabular-nums;
+}
+
+.pad-button--erase .pad-button__count {
+    color: var(--ink-muted);
 }
 
 .pad-button--complete,
 .pad-button--complete:focus-visible {
     color: var(--ink-muted);
-    border-color: var(--line);
+    border-color: transparent;
     background: var(--page);
+    opacity: 0.55;
+    box-shadow: none;
     cursor: default;
 }
 
@@ -427,21 +455,20 @@ h1 {
     color: var(--ink-muted);
 }
 
-/* Notes control, demoted: same grid slot, same 48px target, same geometry
-   in both states — but no border, no fill, smaller type and muted ink, so
-   the digit keys stay the visually dominant instrument. The active state
-   is a quiet accent tint plus accent-deep ink; state is also carried by
-   aria-pressed for assistive tech. */
+/* Notes control: a tile matching the erase tile — same grid slot, same
+   48px+ target, same geometry in both states — soft blue surface with
+   deep blue ink. The active state commits to the solid blue fill; state
+   is also carried by aria-pressed for assistive tech. */
 .notes-toggle {
-    min-height: 48px;
+    min-height: 56px;
     margin: 0;
     border: 0;
-    border-radius: 6px;
-    color: var(--ink-muted);
-    background: transparent;
+    border-radius: 12px;
+    color: var(--accent-deep);
+    background: var(--peer-tint);
     font: inherit;
     font-size: 0.8rem;
-    font-weight: 500;
+    font-weight: 600;
     cursor: pointer;
     touch-action: manipulation;
     user-select: none;
@@ -454,8 +481,8 @@ h1 {
 
 .notes-toggle--active,
 .notes-toggle--active:focus-visible {
-    color: var(--accent-deep);
-    background: var(--accent-tint);
+    color: var(--surface);
+    background: var(--accent);
 }
 
 /* Buttons shared by the endgame surfaces. */
@@ -463,16 +490,23 @@ h1 {
     min-height: 44px;
     padding: var(--space-2) var(--space-4);
     border: 0;
-    border-radius: 6px;
+    border-radius: 10px;
     color: var(--surface);
     background: var(--accent);
     font: inherit;
     font-weight: 600;
     cursor: pointer;
     touch-action: manipulation;
+    box-shadow: var(--shadow-soft);
+}
+
+.primary-button:active {
+    transform: translateY(1px);
 }
 
 .primary-button:focus-visible {
+    outline: 2px solid var(--focus);
+    outline-offset: 2px;
     background: var(--accent-deep);
 }
 
@@ -480,7 +514,7 @@ h1 {
     min-height: 44px;
     padding: var(--space-2) var(--space-4);
     border: 1px solid var(--accent);
-    border-radius: 6px;
+    border-radius: 10px;
     color: var(--accent);
     background: var(--surface);
     font: inherit;
@@ -490,13 +524,17 @@ h1 {
 }
 
 .secondary-button:focus-visible {
+    outline: 2px solid var(--focus);
+    outline-offset: 2px;
     background: var(--hover-tint);
 }
 
-/* Zone 2b: play-time control row — always available, between the board
-   status line and the input cluster. Four quiet outline buttons, 44px
-   touch targets, same tokens as the secondary button. The row is in the
-   layout from initial load in every state, so board geometry never moves. */
+/* Zone 2b: bottom action bar — large rounded buttons between the board
+   status line and the input cluster, in the thumb-reachable bottom zone
+   near the pad. New game, Restart and Share are filled blue tiles; Pause
+   is the soft-tint variant so its active state can commit to the fill.
+   The row is in the layout from initial load in every state, so board
+   geometry never moves. */
 .play-controls {
     display: grid;
     grid-template-columns: repeat(4, 1fr);
@@ -508,25 +546,37 @@ h1 {
 .control-button {
     min-height: 44px;
     padding: var(--space-1) var(--space-2);
-    border: 1px solid var(--accent);
-    border-radius: 6px;
-    color: var(--accent);
-    background: var(--surface);
+    border: 1px solid transparent;
+    border-radius: 10px;
+    color: var(--surface);
+    background: var(--accent);
     font: inherit;
     font-size: 0.85rem;
     font-weight: 600;
     cursor: pointer;
     touch-action: manipulation;
     user-select: none;
+    box-shadow: var(--shadow-soft);
+}
+
+.control-button:active {
+    transform: translateY(1px);
 }
 
 .control-button:focus-visible {
-    background: var(--hover-tint);
+    outline: 2px solid var(--focus);
+    outline-offset: 2px;
+    background: var(--accent-deep);
+}
+
+.control-button--secondary {
+    color: var(--accent-deep);
+    background: var(--peer-tint);
 }
 
 .control-button--active {
-    color: var(--accent-deep);
-    background: var(--accent-tint);
+    color: var(--surface);
+    background: var(--accent-deep);
 }
 
 /* Mid-game share status: reserved-height quiet line under the control
@@ -535,9 +585,9 @@ h1 {
     margin: 0 0 var(--space-1);
 }
 
-/* Pause surface: same floating pattern as the loss overlay — fixed layer,
-   translucent page-tint backdrop, centered bordered card, non-modal. The
-   backdrop obscures the board so play cannot continue while paused. */
+/* Pause surface: floating layer — fixed, translucent page-tint backdrop,
+   centered rounded card with a soft shadow, non-modal. The backdrop
+   obscures the board so play cannot continue while paused. */
 .pause-overlay {
     position: fixed;
     inset: 0;
@@ -550,15 +600,17 @@ h1 {
         max(var(--space-4), env(safe-area-inset-right))
         max(var(--space-4), env(safe-area-inset-bottom))
         max(var(--space-4), env(safe-area-inset-left));
-    background: rgba(238, 240, 243, 0.84);
+    background: rgba(238, 242, 247, 0.84);
+    animation: overlay-fade-in 160ms ease;
 }
 
 .pause-card {
     width: min(22rem, 100%);
     padding: var(--space-4);
-    border: 1px solid var(--line-strong);
-    border-radius: 8px;
+    border: 1px solid var(--line);
+    border-radius: 16px;
     background: var(--surface);
+    box-shadow: var(--shadow-card);
     text-align: center;
 }
 
@@ -566,7 +618,7 @@ h1 {
     margin: 0 0 var(--space-3);
     color: var(--ink);
     font-size: 1.25rem;
-    font-weight: 600;
+    font-weight: 700;
 }
 
 /* Win surface: a subdued inline row that appears right under the status
@@ -579,7 +631,7 @@ h1 {
     align-items: center;
     justify-content: center;
     gap: var(--space-1);
-    margin: 0 0 var(--space-2);
+    margin: 0 0 var(--space-1);
 }
 
 /* The win surface is one quiet row of endgame actions: tighter horizontal
@@ -594,8 +646,8 @@ h1 {
 }
 
 /* Loss surface: the one floating decision moment. The board stays visible
-   behind a translucent page-tint backdrop; the card is a plain bordered
-   surface in the flat system (no shadow, no motion). */
+   behind a translucent page-tint backdrop; the card is a rounded white
+   surface with the system's soft shadow. */
 .loss-overlay {
     position: fixed;
     inset: 0;
@@ -608,22 +660,33 @@ h1 {
         max(var(--space-4), env(safe-area-inset-right))
         max(var(--space-4), env(safe-area-inset-bottom))
         max(var(--space-4), env(safe-area-inset-left));
-    background: rgba(238, 240, 243, 0.84);
+    background: rgba(238, 242, 247, 0.84);
+    animation: overlay-fade-in 160ms ease;
+}
+
+@keyframes overlay-fade-in {
+    from {
+        opacity: 0;
+    }
+    to {
+        opacity: 1;
+    }
 }
 
 .loss-card {
     width: min(22rem, 100%);
     padding: var(--space-4);
-    border: 1px solid var(--line-strong);
-    border-radius: 8px;
+    border: 1px solid var(--line);
+    border-radius: 16px;
     background: var(--surface);
+    box-shadow: var(--shadow-card);
 }
 
 .loss-title {
     margin: 0 0 var(--space-1);
     color: var(--error);
     font-size: 1.25rem;
-    font-weight: 600;
+    font-weight: 700;
 }
 
 .loss-detail {
@@ -654,7 +717,7 @@ h1 {
     min-height: 44px;
     padding: var(--space-1) var(--space-3);
     border: 0;
-    border-radius: 6px;
+    border-radius: 10px;
     color: var(--ink-muted);
     background: transparent;
     font: inherit;
@@ -684,8 +747,8 @@ h1 {
 }
 
 /* Difficulty picker: opened only from an endgame surface's New game
-   action, rendered as a centered card over the finished game. Opening it
-   never reflows the board or the input cluster. */
+   action, rendered as a centered rounded card over the finished game.
+   Opening it never reflows the board or the input cluster. */
 .difficulty-picker {
     position: fixed;
     top: 50%;
@@ -694,9 +757,10 @@ h1 {
     width: min(20rem, calc(100vw - 2 * var(--space-4)));
     margin: 0;
     padding: var(--space-3);
-    border: 1px solid var(--line-strong);
-    border-radius: 8px;
+    border: 1px solid var(--line);
+    border-radius: 16px;
     background: var(--surface);
+    box-shadow: var(--shadow-card);
     transform: translate(-50%, -50%);
 }
 
@@ -704,7 +768,7 @@ h1 {
     margin: 0 0 var(--space-3);
     color: var(--ink);
     font-size: 1rem;
-    font-weight: 600;
+    font-weight: 700;
     text-align: left;
 }
 
@@ -718,7 +782,7 @@ h1 {
     min-height: 44px;
     padding: var(--space-2);
     border: 1px solid var(--accent);
-    border-radius: 6px;
+    border-radius: 10px;
     color: var(--accent);
     background: var(--surface);
     font: inherit;
@@ -729,13 +793,15 @@ h1 {
 }
 
 .difficulty-option:focus-visible {
+    outline: 2px solid var(--focus);
+    outline-offset: 2px;
     background: var(--hover-tint);
 }
 
 .difficulty-option[aria-current="true"] {
-    color: var(--accent-deep);
-    border-color: var(--accent-deep);
-    border-width: 2px;
+    color: var(--surface);
+    border-color: var(--accent);
+    background: var(--accent);
 }
 
 .difficulty-cancel {
@@ -743,7 +809,7 @@ h1 {
     margin: var(--space-3) 0 0;
     padding: var(--space-2) var(--space-4);
     border: 0;
-    border-radius: 6px;
+    border-radius: 10px;
     color: var(--ink-muted);
     background: transparent;
     font: inherit;
@@ -770,9 +836,10 @@ h1 {
     width: min(26rem, calc(100vw - 2 * var(--space-4)));
     margin: 0;
     padding: var(--space-3);
-    border: 1px solid var(--line-strong);
-    border-radius: 8px;
+    border: 1px solid var(--line);
+    border-radius: 16px;
     background: var(--surface);
+    box-shadow: var(--shadow-card);
     transform: translate(-50%, -50%);
 }
 
@@ -780,7 +847,7 @@ h1 {
     margin: 0 0 var(--space-3);
     color: var(--ink);
     font-size: 1rem;
-    font-weight: 600;
+    font-weight: 700;
     text-align: left;
 }
 
@@ -820,7 +887,7 @@ h1 {
     margin: var(--space-2) 0 0;
     padding: var(--space-2) var(--space-4);
     border: 0;
-    border-radius: 6px;
+    border-radius: 10px;
     color: var(--ink-muted);
     background: transparent;
     font: inherit;
@@ -845,7 +912,7 @@ h1 {
     min-height: 44px;
     padding: var(--space-1) var(--space-3);
     border: 0;
-    border-radius: 6px;
+    border-radius: 10px;
     color: var(--error);
     background: transparent;
     font: inherit;
@@ -895,10 +962,28 @@ noscript {
     }
 }
 
+/* Motion is minimal by contract and fully disabled for users who prefer
+   reduced motion: no fade, no press translation, no color transitions. */
+@media (prefers-reduced-motion: reduce) {
+    *,
+    *::before,
+    *::after {
+        animation-duration: 0.01ms !important;
+        animation-iteration-count: 1 !important;
+        transition-duration: 0.01ms !important;
+    }
+}
+
 /* Forced colors: the selected cell ring survives as a system outline. */
 @media (forced-colors: active) {
     .cell--selected {
         outline: 2px solid SelectedItem;
         outline-offset: -2px;
+    }
+
+    .pad-button,
+    .control-button,
+    .primary-button {
+        box-shadow: none;
     }
 }

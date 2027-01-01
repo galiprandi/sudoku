@@ -1033,7 +1033,7 @@ async function main() {
             });
         })()`));
         check("loss surface is floating (fixed, translucent backdrop, in-viewport card)",
-            overlayStyle.position === "fixed" && overlayStyle.background.startsWith("rgba(238, 240, 243")
+            overlayStyle.position === "fixed" && overlayStyle.background.startsWith("rgba(238, 242, 247")
             && Number(overlayStyle.zIndex) >= 10 && overlayStyle.cardTop >= 0 && overlayStyle.cardBottom <= 844
             && overlayStyle.cardWidth <= 390,
             JSON.stringify(overlayStyle));
@@ -1148,13 +1148,13 @@ async function main() {
                 pressedOff
             });
         })()`));
-        check("notes control is visually secondary: no border, transparent, muted, smaller type",
-            notes.idleBorderWidth === "0px" && notes.idleBackground === "rgba(0, 0, 0, 0)"
-            && notes.idleColor === "rgb(90, 100, 114)" && notes.idleFontSize === "12.8px"
+        check("notes control is a matching tile: borderless, soft blue fill, deep blue ink, smaller type",
+            notes.idleBorderWidth === "0px" && notes.idleBackground === "rgb(232, 240, 254)"
+            && notes.idleColor === "rgb(21, 87, 184)" && notes.idleFontSize === "12.8px"
             && notes.digitFontSize === "20px" && notes.digitBorderWidth === "1px",
             JSON.stringify(notes));
-        check("notes active state is a quiet tint (accent-deep on accent-tint)",
-            notes.activeBackground === "rgb(217, 227, 240)" && notes.activeColor === "rgb(47, 90, 133)",
+        check("notes active state commits to the solid blue fill (white on accent)",
+            notes.activeBackground === "rgb(26, 115, 232)" && notes.activeColor === "rgb(255, 255, 255)",
             JSON.stringify(notes));
         check("toggling notes never changes its size or the pad layout (stable geometry)",
             notes.before[0] === notes.after[0] && notes.before[1] === notes.after[1]
@@ -1162,8 +1162,10 @@ async function main() {
             JSON.stringify(notes));
         check("notes state semantics exposed via aria-pressed",
             notes.pressedOn === "true" && notes.pressedOff === "false", JSON.stringify(notes));
-        check("notes control keeps a real touch target (>= 44px)",
-            notes.before[1] >= 44, JSON.stringify(notes));
+        check("notes control keeps a big-tile touch target (>= 56px)",
+            notes.before[1] >= 56, JSON.stringify(notes));
+        check("pad digit tiles keep big-tile targets (>= 56px tall)",
+            await evaluate(cdp, sessionId, `document.querySelector(".pad-button").getBoundingClientRect().height >= 56`) === true);
 
         // -- Phase 2c: placing a digit clears that digit from peer notes -----
         console.log("\n== Phase 2c: peer candidate clearing on digit entry ==");
