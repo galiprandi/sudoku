@@ -640,10 +640,10 @@ const endgameEffectSheet = (() => {
 })();
 let endgameRuleCounter = 0;
 
-function addEndgameRule(cssText) {
+function addEndgameRule(cssText, pseudo = "") {
     endgameRuleCounter += 1;
     const className = `fx-${endgameRuleCounter}`;
-    endgameEffectSheet.insertRule(`.${className} { ${cssText} }`, endgameEffectSheet.cssRules.length);
+    endgameEffectSheet.insertRule(`.${className}${pseudo} { ${cssText} }`, endgameEffectSheet.cssRules.length);
     return className;
 }
 
@@ -696,7 +696,9 @@ function runSolveCascade(origin) {
     // class for their delay, so the wave reads outward from the origin.
     const classForDelay = new Map();
     for (const delay of new Set(delays)) {
-        classForDelay.set(delay, addEndgameRule(`animation-delay: ${delay}ms;`));
+        // The cascade animates the ::after pseudo-element, so the stagger
+        // delay must target it.
+        classForDelay.set(delay, addEndgameRule(`animation-delay: ${delay}ms;`, "::after"));
     }
     for (let index = 0; index < 81; index += 1) {
         cells[index].classList.add("cell--cascade", classForDelay.get(delays[index]));
