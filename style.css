@@ -3,11 +3,14 @@
    decorative depth. Tokens carry every color and spacing value; semantic
    colors (error, success) are reserved for their meaning and never used
    as decoration. Zones: status band (in-game instruments only), board,
-   input cluster. Configuration lives in end-of-game surfaces: the loss
-   overlay and the win surface; nothing in the play-time chrome is
-   actionable. During play no state change ever reflows the page; the one
-   in-flow insertion is the win surface at endgame, which yields only the
-   (by then inert) number pad by a single row. */
+   always-available quiet play-time control row (New game / Restart /
+   Pause / Share), input cluster. Endgame surfaces (the loss overlay and
+   the win surface) keep their own restart/new-game/share actions; the
+   pause overlay is the one other floating layer. During play no state
+   change ever reflows the page — the control row is in the layout from
+   initial load — and the one in-flow insertion is the win surface at
+   endgame, which yields only the (by then inert) number pad by a single
+   row. */
 
 :root {
     --page: #eef0f3;
@@ -220,6 +223,15 @@ h1 {
     .difficulty-cancel:hover {
         color: var(--ink);
         text-decoration: underline;
+    }
+
+    .control-button:hover {
+        background: var(--hover-tint);
+    }
+
+    .control-button--active:hover {
+        color: var(--accent-deep);
+        background: var(--accent-tint);
     }
 
     .primary-button:hover {
@@ -479,6 +491,82 @@ h1 {
 
 .secondary-button:focus-visible {
     background: var(--hover-tint);
+}
+
+/* Zone 2b: play-time control row — always available, between the board
+   status line and the input cluster. Four quiet outline buttons, 44px
+   touch targets, same tokens as the secondary button. The row is in the
+   layout from initial load in every state, so board geometry never moves. */
+.play-controls {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: var(--space-2);
+    width: 100%;
+    margin: 0 0 var(--space-2);
+}
+
+.control-button {
+    min-height: 44px;
+    padding: var(--space-1) var(--space-2);
+    border: 1px solid var(--accent);
+    border-radius: 6px;
+    color: var(--accent);
+    background: var(--surface);
+    font: inherit;
+    font-size: 0.85rem;
+    font-weight: 600;
+    cursor: pointer;
+    touch-action: manipulation;
+    user-select: none;
+}
+
+.control-button:focus-visible {
+    background: var(--hover-tint);
+}
+
+.control-button--active {
+    color: var(--accent-deep);
+    background: var(--accent-tint);
+}
+
+/* Mid-game share status: reserved-height quiet line under the control
+   row, same pattern as the endgame share status. */
+.play-share-status {
+    margin: 0 0 var(--space-1);
+}
+
+/* Pause surface: same floating pattern as the loss overlay — fixed layer,
+   translucent page-tint backdrop, centered bordered card, non-modal. The
+   backdrop obscures the board so play cannot continue while paused. */
+.pause-overlay {
+    position: fixed;
+    inset: 0;
+    z-index: 20;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding:
+        max(var(--space-4), env(safe-area-inset-top))
+        max(var(--space-4), env(safe-area-inset-right))
+        max(var(--space-4), env(safe-area-inset-bottom))
+        max(var(--space-4), env(safe-area-inset-left));
+    background: rgba(238, 240, 243, 0.84);
+}
+
+.pause-card {
+    width: min(22rem, 100%);
+    padding: var(--space-4);
+    border: 1px solid var(--line-strong);
+    border-radius: 8px;
+    background: var(--surface);
+    text-align: center;
+}
+
+.pause-title {
+    margin: 0 0 var(--space-3);
+    color: var(--ink);
+    font-size: 1.25rem;
+    font-weight: 600;
 }
 
 /* Win surface: a subdued inline row that appears right under the status
