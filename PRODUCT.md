@@ -61,6 +61,12 @@ Confirmed constraints:
 - The existing repository implementation (incumbent UI: `index.html`, `style.css`, `app.js`, `puzzle.js`, `service-worker.js`, `manifest.json`) — incumbent behavior and the visual baseline to be critiqued and documented before replacement.
 - Absences: no user research data, no analytics, no screenshots from real users. Nothing may be claimed as user evidence.
 
+## Performance Commitments
+
+- **Starting a new game must never wait for puzzle generation.** The next puzzle for the remembered difficulty is pre-generated during browser idle time (`requestIdleCallback`, with a deferred `setTimeout` fallback where the API is missing) and kept in a single in-memory slot. The new-game flow consumes it instantly when it matches the requested difficulty; any miss or staleness degrades transparently to the previous synchronous generation behavior.
+- **Idle work is invisible.** Pre-generation runs at most one at a time, never touches the DOM or game state, is never persisted to storage, aborts when the page is hidden, and silently discards failures — the player can never observe it except as an instant new game.
+- **Full offline operation is preserved.** All idle-time work is local computation; no code path requires the network.
+
 ## Product Principles
 
 1. **Board first.** The board is the product; everything else is chrome that must earn its pixels.

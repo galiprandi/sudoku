@@ -199,6 +199,145 @@ function persistDifficulty(difficulty) {
     }
 }
 
+// ---------------------------------------------------------------------------
+// Puzzle pre-generation
+// ---------------------------------------------------------------------------
+
+// Pre-generates the next puzzle during browser idle time so the new-game
+// flow never waits for generation (expert/master generation can take a
+// noticeable moment on slow mobile devices). The contract:
+//   - One in-memory slot (never localStorage) holding the generated puzzle
+//     together with the difficulty it was generated for and its seed.
+//   - Generation runs at most one at a time, scheduled through
+//     requestIdleCallback when available, a deferred setTimeout otherwise.
+//   - A slot whose difficulty no longer matches the remembered preference
+//     is discarded silently; generation failures (bounded retry exhaustion
+//     in puzzle.js) are swallowed so the synchronous fallback keeps the
+//     existing error behavior.
+//   - The module never touches the DOM or game state: it only calls the
+//     injected generate/readDifficulty functions.
+// All timing and storage dependencies are injected so the logic is unit
+// testable with fake idle callbacks.
+function createPuzzlePregenerator(options) {
+    const generate = options.generate;
+    const readDifficulty = options.readDifficulty;
+    const requestIdle = typeof options.requestIdleCallback === "function"
+        ? options.requestIdleCallback
+        : null;
+    const cancelIdle = typeof options.cancelIdleCallback === "function"
+        ? options.cancelIdleCallback
+        : null;
+    const defer = typeof options.setTimeout === "function"
+        ? options.setTimeout
+        : (callback, delay) => setTimeout(callback, delay);
+    const clearDefer = typeof options.clearTimeout === "function"
+        ? options.clearTimeout
+        : (handle) => clearTimeout(handle);
+
+    let slot = null;
+    let pending = false;
+    let scheduledHandle = null;
+
+    function generateIntoSlot() {
+        const difficulty = readDifficulty();
+        try {
+            const generated = generate(difficulty);
+            slot = {
+                difficulty: generated.difficulty,
+                puzzle: generated.puzzle,
+                solution: generated.solution,
+                seed: generated.seed
+            };
+        } catch (error) {
+            // Generation can exhaust its bounded retries on the hardest
+            // bands. Pre-generation fails silently: the slot is discarded
+            // and the synchronous fallback in startNewGame keeps the
+            // existing error behavior.
+            slot = null;
+        }
+    }
+
+    // Schedule one idle-time generation. A slot already holding a puzzle
+    // for the current difficulty makes this a no-op; a slot generated for
+    // a stale difficulty (the preference changed since) is discarded first.
+    function schedule() {
+        if (slot && slot.difficulty !== readDifficulty()) {
+            slot = null;
+        }
+        if (slot || pending) {
+            return;
+        }
+        pending = true;
+        const run = () => {
+            scheduledHandle = null;
+            pending = false;
+            generateIntoSlot();
+        };
+        if (requestIdle) {
+            scheduledHandle = { kind: "idle", id: requestIdle(run) };
+        } else {
+            scheduledHandle = { kind: "timeout", id: defer(run, 0) };
+        }
+    }
+
+    // Abort a scheduled-but-not-yet-run generation (used when the page is
+    // hidden: pre-generation must never compete with input or other work).
+    function cancel() {
+        if (!pending || scheduledHandle === null) {
+            return;
+        }
+        if (scheduledHandle.kind === "idle") {
+            if (cancelIdle) {
+                cancelIdle(scheduledHandle.id);
+            }
+        } else {
+            clearDefer(scheduledHandle.id);
+        }
+        scheduledHandle = null;
+        pending = false;
+    }
+
+    // Consume the slot when it matches the requested difficulty. Returns
+    // null (a miss) when the slot is empty or was generated for a different
+    // difficulty — the caller then falls back to synchronous generation.
+    function take(difficulty) {
+        if (slot && slot.difficulty === difficulty) {
+            const result = slot;
+            slot = null;
+            return result;
+        }
+        return null;
+    }
+
+    function discard() {
+        slot = null;
+    }
+
+    function hasSlot() {
+        return slot !== null;
+    }
+
+    function peek() {
+        return slot;
+    }
+
+    return { schedule, cancel, take, discard, hasSlot, peek };
+}
+
+// The one pre-generation instance for this page. requestIdleCallback is a
+// progressive-enhancement API: where it is missing (older browsers, some
+// embedded webviews) the module falls back to a deferred setTimeout.
+const puzzlePregenerator = createPuzzlePregenerator({
+    generate: (difficulty) => generatePuzzle(difficulty),
+    readDifficulty: readStoredDifficulty,
+    requestIdleCallback: typeof window !== "undefined" && typeof window.requestIdleCallback === "function"
+        ? (callback) => window.requestIdleCallback(callback)
+        : undefined,
+    cancelIdleCallback: typeof window !== "undefined" && typeof window.cancelIdleCallback === "function"
+        ? (handle) => window.cancelIdleCallback(handle)
+        : undefined
+});
+
 // Mutable puzzle/solution state: replaced wholesale on every new game.
 // The hardcoded SUDOKU_PUZZLE/SUDOKU_SOLUTION from puzzle.js are only a
 // fallback if the generator is unavailable.
@@ -864,11 +1003,20 @@ function applyGeneratedGame(generated) {
 
 function startNewGame(difficulty) {
     const requested = DIFFICULTY_DISPLAY_NAMES[difficulty] ? difficulty : DEFAULT_DIFFICULTY;
-    const generated = generatePuzzle(requested);
+    // Prefer the idle-time pre-generated puzzle: when the slot matches the
+    // requested difficulty the new game starts instantly; otherwise the
+    // synchronous generation path is exactly the pre-existing behavior.
+    const preGenerated = puzzlePregenerator.take(requested);
+    const generated = preGenerated || generatePuzzle(requested);
     // The chosen difficulty is remembered so the next new-game flow opens
     // with it preselected; storage failures degrade silently.
     persistDifficulty(generated.difficulty);
     applyGeneratedGame(generated);
+    // Refill the slot: pre-generate the next puzzle for the remembered
+    // difficulty in idle time so the next new game is instant too. The
+    // scheduling is deferred because persistDifficulty just ran, so the
+    // pregenerator reads the fresh preference.
+    puzzlePregenerator.schedule();
 }
 
 // Sharing lives only on end-of-game surfaces: a loss overlay or a solved
@@ -1246,7 +1394,23 @@ function restoreGameState(saved) {
 const restoredGame = readSavedGame(gameStorage());
 if (restoredGame) {
     restoreGameState(restoredGame);
+    // The restore path never passes through startNewGame, so schedule the
+    // idle pre-generation of the next puzzle explicitly here — the New game
+    // flow must never wait for generation either way.
+    puzzlePregenerator.schedule();
 } else {
     startNewGame(readStoredDifficulty());
 }
 
+// Pre-generation must never compete with input or rendering: when the page
+// goes hidden, any not-yet-started idle generation is cancelled (a running
+// one finishes quickly and harmlessly, it only writes the in-memory slot).
+if (typeof document !== "undefined" && typeof document.addEventListener === "function") {
+    document.addEventListener("visibilitychange", () => {
+        if (document.visibilityState === "hidden") {
+            puzzlePregenerator.cancel();
+        } else if (document.visibilityState === "visible") {
+            puzzlePregenerator.schedule();
+        }
+    });
+}
