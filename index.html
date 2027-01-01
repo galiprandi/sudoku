@@ -69,6 +69,13 @@
             </div>
             <p id="win-share-status" class="share-status" role="status" aria-live="polite"></p>
         </div>
+        <div id="play-controls" class="play-controls" role="group" aria-label="Game controls">
+            <button id="control-new-game" class="control-button" type="button">New game</button>
+            <button id="control-restart" class="control-button" type="button">Restart</button>
+            <button id="control-pause" class="control-button" type="button">Pause</button>
+            <button id="control-share" class="control-button" type="button">Share</button>
+        </div>
+        <p id="play-share-status" class="share-status play-share-status" role="status" aria-live="polite"></p>
         <div id="number-pad" class="number-pad" role="group" aria-label="Number pad and notes">
             <button id="notes-toggle" class="notes-toggle" type="button" aria-pressed="false">Notes</button>
         </div>
@@ -82,6 +89,12 @@
                 <button type="button" class="difficulty-option" data-difficulty="master">Master</button>
             </div>
             <button type="button" id="difficulty-cancel" class="difficulty-cancel">Cancel</button>
+        </div>
+        <div id="pause-overlay" class="pause-overlay" role="dialog" aria-labelledby="pause-title" hidden>
+            <div class="pause-card">
+                <p id="pause-title" class="pause-title">Paused</p>
+                <button id="pause-resume" class="primary-button" type="button">Resume</button>
+            </div>
         </div>
         <div id="loss-overlay" class="loss-overlay" role="dialog" aria-labelledby="loss-title" hidden>
             <div class="loss-card">
