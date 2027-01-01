@@ -62,6 +62,9 @@ function isValidSavedGame(saved) {
             return false;
         }
     }
+    if (!Number.isInteger(saved.hintsUsed) || saved.hintsUsed < 0) {
+        return false;
+    }
     if (!Number.isInteger(saved.mistakeCount) || saved.mistakeCount < 0 || saved.mistakeCount >= MISTAKE_LIMIT) {
         // A mistake count at the limit is a lost game: restore fresh instead.
         return false;
@@ -93,6 +96,7 @@ function snapshotGameState(state) {
         values: state.values.map((row) => row.slice()),
         candidates: state.candidates.map((cellCandidates) => [...cellCandidates].sort((a, b) => a - b)),
         mistakeCount: state.mistakeCount,
+        hintsUsed: Number.isInteger(state.hintsUsed) ? state.hintsUsed : 0,
         elapsedSeconds: state.elapsedSeconds,
         difficulty: state.difficulty
     };
@@ -158,7 +162,8 @@ function emptyStatsEntry() {
         lost: 0,
         bestSeconds: null,
         totalSolveSeconds: 0,
-        streak: 0
+        streak: 0,
+        hintsUsed: 0
     };
 }
 
@@ -177,7 +182,8 @@ function isValidStatsEntry(entry) {
         && Number.isInteger(entry.lost) && entry.lost >= 0
         && (entry.bestSeconds === null || (Number.isFinite(entry.bestSeconds) && entry.bestSeconds >= 0))
         && Number.isFinite(entry.totalSolveSeconds) && entry.totalSolveSeconds >= 0
-        && Number.isInteger(entry.streak) && entry.streak >= 0;
+        && Number.isInteger(entry.streak) && entry.streak >= 0
+        && Number.isInteger(entry.hintsUsed) && entry.hintsUsed >= 0;
 }
 
 // Read the stored statistics object. Anything missing, corrupted, or
@@ -205,7 +211,8 @@ function readStats(storage) {
                     lost: parsed[difficulty].lost,
                     bestSeconds: parsed[difficulty].bestSeconds,
                     totalSolveSeconds: parsed[difficulty].totalSolveSeconds,
-                    streak: parsed[difficulty].streak
+                    streak: parsed[difficulty].streak,
+                    hintsUsed: parsed[difficulty].hintsUsed
                 };
             }
         }
@@ -240,10 +247,12 @@ function clearStats(storage) {
 
 // The one update point for statistics, called only when a game has ENDED.
 // outcome is "solved" or "lost"; solveSeconds is the final elapsed time in
-// seconds. A solved game updates started/solved/best/total/streak; a lost
-// game updates started/lost and resets the streak. Pure: mutates and
-// returns the given stats object, performing no IO itself.
-function recordGameEnd(stats, difficulty, outcome, solveSeconds) {
+// seconds; hintsUsed is the number of hints consumed in that game. A solved
+// game updates started/solved/best/total/streak; a lost game updates
+// started/lost and resets the streak; both accumulate the hints-used
+// counter. Pure: mutates and returns the given stats object, performing no
+// IO itself.
+function recordGameEnd(stats, difficulty, outcome, solveSeconds, hintsUsed) {
     if (!stats || typeof stats !== "object" || !DIFFICULTY_DISPLAY_NAMES[difficulty]) {
         return stats;
     }
@@ -252,6 +261,7 @@ function recordGameEnd(stats, difficulty, outcome, solveSeconds) {
     }
     const entry = stats[difficulty];
     entry.started += 1;
+    entry.hintsUsed += Number.isInteger(hintsUsed) && hintsUsed > 0 ? hintsUsed : 0;
     if (outcome === "solved") {
         const seconds = Math.max(0, Math.floor(Number.isFinite(solveSeconds) ? solveSeconds : 0));
         entry.solved += 1;
@@ -288,6 +298,7 @@ const lossShareResultButton = document.getElementById("loss-share-result");
 const lossShareAppButton = document.getElementById("loss-share-app");
 const lossShareStatusElement = document.getElementById("loss-share-status");
 const winSurface = document.getElementById("win-surface");
+const winResultLineElement = document.getElementById("win-result-line");
 const winNewGameButton = document.getElementById("win-new-game-button");
 const winShareResultButton = document.getElementById("win-share-result");
 const winShareAppButton = document.getElementById("win-share-app");
@@ -298,6 +309,7 @@ const controlNewGameButton = document.getElementById("control-new-game");
 const controlRestartButton = document.getElementById("control-restart");
 const controlPauseButton = document.getElementById("control-pause");
 const controlShareButton = document.getElementById("control-share");
+const controlHintButton = document.getElementById("control-hint");
 const playShareStatusElement = document.getElementById("play-share-status");
 const pauseOverlay = document.getElementById("pause-overlay");
 const pauseResumeButton = document.getElementById("pause-resume");
@@ -484,6 +496,17 @@ const candidates = Array.from({ length: 81 }, () => new Set());
 const cells = [];
 let selectedIndex = null;
 let mistakeCount = 0;
+// Hints consumed in the active game: counted per game, persisted in the
+// save, reported on the win surface and in share text, and accumulated into
+// the per-difficulty statistics counter when the game ends.
+let hintsUsed = 0;
+// Staged hint progression: hintTargetIndex is the board index the analyzer
+// last pointed at, hintStage counts the presses applied to that target (1 =
+// cell highlighted, 2 = digit highlighted in the pad, 3 = explanation
+// shown). Both reset on every game restart and whenever the analyzer picks
+// a new target.
+let hintTargetIndex = null;
+let hintStage = 0;
 let gameLost = false;
 let notesMode = false;
 let timerHasStarted = false;
@@ -540,6 +563,7 @@ function performSave() {
         values: entries,
         candidates,
         mistakeCount,
+        hintsUsed,
         // Persist the full current elapsed time, including any stretch
         // still anchored in timerStartedAt, so a reload never loses the
         // visible-accruing seconds between the 5-second piggyback writes.
@@ -821,6 +845,8 @@ function updateCell(index) {
     button.classList.toggle("cell--peer", selectedIndex !== null && index !== selectedIndex && sharesUnitWith(index, selectedIndex));
     button.classList.toggle("cell--same-value", index !== selectedIndex && selectedValue !== 0 && value === selectedValue);
     button.classList.toggle("cell--conflict", isConflicted(index));
+    // Hint staging: stage 1 highlights the target cell.
+    button.classList.toggle("cell--hint", hintTargetIndex === index && hintStage >= 1);
     // Locked boards (game over or solved) disable every cell; focus is
     // moved to the recovery/next action in render() instead of dropping.
     button.disabled = boardLocked;
@@ -850,6 +876,7 @@ function remainingCount(digit) {
 }
 
 function updateNumberPad() {
+    const hintDigit = currentHintDigit();
     for (const padButton of padDigitButtons) {
         const digit = Number(padButton.dataset.digit);
         const remaining = remainingCount(digit);
@@ -857,6 +884,8 @@ function updateNumberPad() {
         countElement.textContent = String(remaining);
         const complete = remaining === 0;
         padButton.classList.toggle("pad-button--complete", complete);
+        // Hint staging: stage 2 highlights the digit in the pad.
+        padButton.classList.toggle("pad-button--hint", hintDigit !== 0 && digit === hintDigit);
         padButton.disabled = complete;
         padButton.setAttribute("aria-label", complete
             ? `Digit ${digit}, complete`
@@ -905,7 +934,13 @@ function render() {
     // the floating overlay, a win stays a quiet inline surface. The inline
     // message line only ever carries the subdued win notice (plus any
     // non-terminal transient feedback), never the loss outcome.
-    messageElement.textContent = solved && !gameLost ? "Puzzle solved." : "";
+    // Hint explanations share the reserved status line with the subdued win
+    // notice (they never overlap: a hint cannot be requested on a solved
+    // board). The transient hint text is rendered from state so re-renders
+    // never drop it before its timeout.
+    messageElement.textContent = solved && !gameLost
+        ? "Puzzle solved."
+        : (hintMessage || "");
     boardElement.classList.toggle("sudoku-board--complete", solved && !gameLost);
     boardElement.classList.toggle("sudoku-board--locked", gameLost);
 
@@ -914,6 +949,11 @@ function render() {
     // has begun (gameLost/solved are both false again by then).
     lossOverlay.hidden = !gameLost;
     winSurface.hidden = !(solved && !gameLost);
+    // The win surface's quiet result line echoes the share payload,
+    // including the per-game hint count ("no hints" when zero).
+    if (solved && !gameLost) {
+        winResultLineElement.textContent = resultShareText();
+    }
 
     // A solved board never restores: the save is cleared exactly once when
     // the solved state is entered (re-clearing on every render is harmless
@@ -928,9 +968,9 @@ function render() {
     // failures inside writeStats degrade silently: statistics simply do
     // not accumulate and play is never affected.
     if (gameLost && !wasGameLost) {
-        writeStats(gameStorage(), recordGameEnd(readStats(gameStorage()), currentDifficulty, "lost", elapsedSeconds));
+        writeStats(gameStorage(), recordGameEnd(readStats(gameStorage()), currentDifficulty, "lost", elapsedSeconds, hintsUsed));
     } else if (solved && !gameLost && !wasSolved) {
-        writeStats(gameStorage(), recordGameEnd(readStats(gameStorage()), currentDifficulty, "solved", elapsedSeconds));
+        writeStats(gameStorage(), recordGameEnd(readStats(gameStorage()), currentDifficulty, "solved", elapsedSeconds, hintsUsed));
     }
 
     // On entering an end state, focus moves to the one recovery or next
@@ -1092,6 +1132,8 @@ function resetGameState() {
     clearAllCandidates();
     selectedIndex = null;
     mistakeCount = 0;
+    hintsUsed = 0;
+    resetHintState();
     gameLost = false;
     notesMode = false;
     boardLocked = false;
@@ -1177,7 +1219,8 @@ function resultShareText() {
     const now = new Date();
     // Short zero-padded calendar date of the share moment (local time).
     const date = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
-    return `Sudoku — ${difficultyName} — ${currentGivensCount} givens — ${outcome} — ${formatElapsedTime(currentElapsedSeconds())} — ${date}`;
+    const hintsText = hintsUsed === 0 ? "no hints" : hintsUsed === 1 ? "1 hint" : `${hintsUsed} hints`;
+    return `Sudoku — ${difficultyName} — ${currentGivensCount} givens — ${outcome} — ${formatElapsedTime(currentElapsedSeconds())} — ${hintsText} — ${date}`;
 }
 
 function appShareUrl() {
@@ -1252,6 +1295,92 @@ function shareApp(statusElement) {
         url: appShareUrl()
     });
 }
+
+// ---- Staged hint system ----------------------------------------------------
+// Hints teach rather than solve: they never place digits and never reveal
+// the solution directly. Each press of the Hint control re-runs the pure
+// deterministic analyzer (analyzeHint in puzzle.js) on the current board
+// and advances a three-stage progression on the analyzer's target cell:
+//   stage 1 — the target cell is highlighted;
+//   stage 2 — the digit is additionally highlighted in the number pad;
+//   stage 3 — the technique is briefly explained in the reserved status
+//             line (aria-live), still without placing anything.
+// When the analyzer's target changes between presses (the board moved on),
+// the staging restarts at stage 1 on the new target — the analyzer always
+// picks the best next cell itself. When no singles-based technique can
+// advance the board, the status line offers "No hint available — try
+// candidates." instead. Every press that produces assistance counts as one
+// hint for the per-game counter.
+const HINT_EXPLANATION_MS = 8000;
+const NO_HINT_MESSAGE = "No hint available — try candidates.";
+let hintMessage = null;
+let hintMessageTimer = null;
+
+function clearHintMessage() {
+    hintMessage = null;
+    if (hintMessageTimer !== null) {
+        clearTimeout(hintMessageTimer);
+        hintMessageTimer = null;
+    }
+}
+
+function resetHintState() {
+    hintTargetIndex = null;
+    hintStage = 0;
+    clearHintMessage();
+}
+
+function showHintMessage(text) {
+    clearHintMessage();
+    hintMessage = text;
+    render();
+    hintMessageTimer = setTimeout(() => {
+        hintMessageTimer = null;
+        hintMessage = null;
+        render();
+    }, HINT_EXPLANATION_MS);
+}
+
+function currentHintDigit() {
+    if (hintTargetIndex === null || hintStage < 2) {
+        return 0;
+    }
+    return solutionValue(hintTargetIndex);
+}
+
+function requestHint() {
+    if (boardLocked || gamePaused) {
+        return;
+    }
+    // The clock starts on the first interaction of any kind: asking for a
+    // hint is solving time too.
+    startTimer();
+    const deduction = analyzeHint(entries);
+    if (!deduction) {
+        // Terminal state: no singles-based technique can advance the board.
+        resetHintState();
+        showHintMessage(NO_HINT_MESSAGE);
+        return;
+    }
+    const targetIndex = deduction.row * 9 + deduction.col;
+    if (targetIndex !== hintTargetIndex) {
+        // A press on a different cell restarts the staging on that cell.
+        hintTargetIndex = targetIndex;
+        hintStage = 1;
+    } else if (hintStage < 3) {
+        hintStage += 1;
+    }
+    hintsUsed += 1;
+    if (hintStage >= 3) {
+        showHintMessage(deduction.explanation);
+    } else {
+        clearHintMessage();
+        render();
+    }
+    scheduleSave();
+}
+
+// ---- End of staged hint system ----------------------------------------------
 
 function openDifficultyPicker(trigger) {
     // Mark the current difficulty so the player recognizes it instead of
@@ -1614,6 +1743,13 @@ controlShareButton.addEventListener("click", () => {
     shareProgress(playShareStatusElement);
 });
 
+controlHintButton.addEventListener("click", () => {
+    requestHint();
+    // The hint control keeps focus: staging feedback is visual on the
+    // board and pad, and the explanation is announced by the live region.
+    controlHintButton.focus();
+});
+
 // P toggles pause from anywhere (except when typing focus is inside the
 // difficulty picker, where Escape flow owns the keyboard).
 document.addEventListener("keydown", (event) => {
@@ -1640,6 +1776,8 @@ function restoreGameState(saved) {
         candidates[index] = new Set(saved.candidates[index]);
     }
     mistakeCount = saved.mistakeCount;
+    hintsUsed = saved.hintsUsed;
+    resetHintState();
     elapsedSeconds = Math.floor(saved.elapsedSeconds);
     gameLost = false;
     notesMode = false;
