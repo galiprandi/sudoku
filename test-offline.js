@@ -616,6 +616,181 @@ async function main() {
             peerAfter.mistakesAfter === peerSetup.mistakesBefore,
             `${peerSetup.mistakesBefore} → ${peerAfter.mistakesAfter}`);
 
+        // -- Phase 2d: long-press note toggle, tap cancel, haptics ----------
+        console.log("\n== Phase 2d: long-press notes, tap-cancel, haptic degradation ==");
+        // Unit coverage through synthetic pointer events on the real pad:
+        // a held touch press (>= the long-press threshold) toggles the digit
+        // as a pencil note without placing it and without entering notes
+        // mode; the trailing click must not fire the tap action. A quick
+        // touch press keeps the ordinary tap behavior (digit placement).
+        const longPress = JSON.parse(await evaluate(cdp, sessionId, `(() => {
+            const helpers = ${PAGE_HELPERS};
+            const cellAt = (index) => document.querySelectorAll(".cell")[index];
+            const label = (index) => cellAt(index).getAttribute("aria-label") || "";
+            const empty = helpers.emptyCells()[0];
+            const index = helpers.cells().indexOf(empty);
+            empty.click();
+            const pad = helpers.padDigit(7);
+            if (!pad || pad.disabled) return JSON.stringify({ error: "pad digit 7 unavailable" });
+            const down = () => pad.dispatchEvent(new PointerEvent("pointerdown", { pointerType: "touch", bubbles: true }));
+            const up = () => pad.dispatchEvent(new PointerEvent("pointerup", { pointerType: "touch", bubbles: true }));
+            const clicky = () => pad.dispatchEvent(new PointerEvent("click", { pointerType: "touch", bubbles: true }));
+            return new Promise((resolve) => {
+                // 1. Held press: down, wait past the threshold, up + click.
+                down();
+                setTimeout(() => {
+                    up();
+                    clicky();
+                    const heldLabel = label(index);
+                    const notesModeOn = document.getElementById("notes-toggle").getAttribute("aria-pressed") === "true";
+                    const heldHasNote = /candidates [0-9, ]*7/.test(heldLabel);
+                    const heldNoDigit = !/digit 7/.test(heldLabel);
+                    // 2. Held again: toggles the note back OFF.
+                    down();
+                    setTimeout(() => {
+                        up();
+                        clicky();
+                        const afterSecond = label(index);
+                        const noteCleared = !/candidates .*7/.test(afterSecond) && !/digit 7/.test(afterSecond);
+                        // 3. Quick tap: down + up + click well under the
+                        // threshold — must place the digit, not a note.
+                        down();
+                        setTimeout(() => {
+                            up();
+                            clicky();
+                            const tapLabel = label(index);
+                            const tapPlaced = /digit 7|incorrect/.test(tapLabel);
+                            resolve(JSON.stringify({
+                                heldHasNote,
+                                heldNoDigit,
+                                notesModeOn,
+                                noteCleared,
+                                tapPlaced,
+                                tapLabel,
+                                heldLabel
+                            }));
+                        }, 60);
+                    }, 550);
+                }, 550);
+            });
+        })()`, true));
+        check("long-press on a pad digit toggles the note (no digit placed, notes mode untouched)",
+            longPress.heldHasNote && longPress.heldNoDigit && !longPress.notesModeOn,
+            JSON.stringify(longPress));
+        check("the long-press trailing click does not fire the tap action",
+            longPress.heldNoDigit && longPress.heldHasNote, JSON.stringify(longPress));
+        check("a second long-press toggles the note back off",
+            longPress.noteCleared === true, JSON.stringify(longPress));
+        check("a quick touch tap still places the digit (unchanged behavior)",
+            longPress.tapPlaced === true, JSON.stringify(longPress));
+
+        // Mouse input is unchanged: a mouse pointerdown never arms the
+        // long-press timer, and the mouse click places the digit even when
+        // held past the touch threshold.
+        const mouseCheck = JSON.parse(await evaluate(cdp, sessionId, `(() => {
+            const helpers = ${PAGE_HELPERS};
+            const cellAt = (index) => document.querySelectorAll(".cell")[index];
+            const label = (index) => cellAt(index).getAttribute("aria-label") || "";
+            const empties = helpers.emptyCells();
+            if (!empties.length) return JSON.stringify({ error: "no empty cell" });
+            const cell = empties[0];
+            const index = helpers.cells().indexOf(cell);
+            cell.click();
+            const pad = helpers.padDigit(2);
+            if (!pad || pad.disabled) return JSON.stringify({ error: "pad digit 2 unavailable" });
+            return new Promise((resolve) => {
+                pad.dispatchEvent(new PointerEvent("pointerdown", { pointerType: "mouse", bubbles: true }));
+                setTimeout(() => {
+                    pad.dispatchEvent(new PointerEvent("pointerup", { pointerType: "mouse", bubbles: true }));
+                    pad.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+                    const placed = /digit 2|incorrect/.test(label(index));
+                    const noNote = !/candidates .*2/.test(label(index));
+                    resolve(JSON.stringify({ placed, noNote, label: label(index) }));
+                }, 550);
+            });
+        })()`, true));
+        check("mouse press-and-hold never triggers the long-press note toggle",
+            !mouseCheck.error && mouseCheck.placed && mouseCheck.noNote,
+            JSON.stringify(mouseCheck));
+
+        // Haptic degradation: when navigator.vibrate is absent (shadowed
+        // with undefined here, since the browser cannot uninstall the
+        // prototype method), correct placement and mistakes must proceed
+        // silently — no exception, gameplay outcome unchanged.
+        const degrade = JSON.parse(await evaluate(cdp, sessionId, `(() => {
+            restartGame();
+            navigator.vibrate = undefined;
+            const helpers = ${PAGE_HELPERS};
+            const cell = helpers.emptyCells()[0];
+            const index = helpers.cells().indexOf(cell);
+            cell.click();
+            const solution = currentSolution[Math.floor(index / 9)][index % 9];
+            const wrong = solution === 9 ? 8 : 9;
+            let error = null;
+            try {
+                helpers.padDigit(wrong).dispatchEvent(new MouseEvent("click", { bubbles: true }));
+                const cell2 = helpers.emptyCells()[0];
+                const index2 = helpers.cells().indexOf(cell2);
+                cell2.click();
+                helpers.padDigit(currentSolution[Math.floor(index2 / 9)][index2 % 9]).dispatchEvent(new MouseEvent("click", { bubbles: true }));
+            } catch (caught) {
+                error = String(caught);
+            }
+            delete navigator.vibrate;
+            return JSON.stringify({ error, mistakes: document.getElementById("mistake-counter").textContent.trim() });
+        })()`));
+        check("navigator.vibrate absent — correct/wrong entry degrades silently (no exception)",
+            degrade.error === null && degrade.mistakes.indexOf("Mistakes 1/3") === 0,
+            JSON.stringify(degrade));
+        // And when the API exists, the correct patterns reach it.
+        const haptics = JSON.parse(await evaluate(cdp, sessionId, `(() => {
+            // Restart first: the long-press/tap exercise above may have
+            // accumulated mistakes, and this unit needs a live board.
+            restartGame();
+            const calls = [];
+            navigator.vibrate = (pattern) => { calls.push(pattern); return true; };
+            const helpers = ${PAGE_HELPERS};
+            const empties = helpers.emptyCells();
+            const cell = empties[0];
+            const index = helpers.cells().indexOf(cell);
+            cell.click();
+            const solution = currentSolution[Math.floor(index / 9)][index % 9];
+            const wrong = solution === 9 ? 8 : 9;
+            // A mistake first: vibrate(20).
+            let pad = helpers.padDigit(wrong);
+            pad.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+            // Then a correct entry elsewhere: vibrate(10).
+            const cell2 = helpers.emptyCells()[0];
+            const index2 = helpers.cells().indexOf(cell2);
+            cell2.click();
+            const solution2 = currentSolution[Math.floor(index2 / 9)][index2 % 9];
+            pad = helpers.padDigit(solution2);
+            pad.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+            delete navigator.vibrate;
+            return JSON.stringify({ calls });
+        })()`));
+        check("mistake vibrates 20ms and correct placement vibrates 10ms when the API exists",
+            haptics.calls.includes(20) && haptics.calls.includes(10),
+            JSON.stringify(haptics));
+        await evaluate(cdp, sessionId, `delete navigator.vibrate`);
+
+        // touch-action: manipulation on board container and pad buttons.
+        check("board container and pad buttons carry touch-action: manipulation",
+            await evaluate(cdp, sessionId, `(() => {
+                const boardOk = getComputedStyle(document.getElementById("board")).touchAction === "manipulation";
+                const padOk = Array.from(document.querySelectorAll(".pad-button")).every((b) => getComputedStyle(b).touchAction === "manipulation");
+                return boardOk && padOk;
+            })()`) === true);
+        // The long-press gesture never moves focus or geometry.
+        const geometryStable = JSON.parse(await evaluate(cdp, sessionId, `(() => {
+            const pad = document.getElementById("number-pad").getBoundingClientRect();
+            const board = document.getElementById("board").getBoundingClientRect();
+            return JSON.stringify({ scrollHeight: document.documentElement.scrollHeight, padBottom: Math.round(pad.bottom), boardTop: Math.round(board.top) });
+        })()`));
+        check("layout unchanged after long-press/tap exercise (stable geometry)",
+            geometryStable.scrollHeight === 844 && geometryStable.boardTop === 47,
+            JSON.stringify(geometryStable));
+
         // -- Phase 3: OFFLINE everything ------------------------------------
         console.log("\n== Phase 3: offline (server killed + network emulated offline) ==");
         await cdp.send("Network.emulateNetworkConditions", {
