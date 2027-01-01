@@ -3,11 +3,14 @@
    decorative depth. Tokens carry every color and spacing value; semantic
    colors (error, success) are reserved for their meaning and never used
    as decoration. Zones: status band (in-game instruments only), board,
-   input cluster. Configuration lives in end-of-game surfaces: the loss
-   overlay and the win surface; nothing in the play-time chrome is
-   actionable. During play no state change ever reflows the page; the one
-   in-flow insertion is the win surface at endgame, which yields only the
-   (by then inert) number pad by a single row. */
+   always-available quiet play-time control row (New game / Restart /
+   Pause / Share), input cluster. Endgame surfaces (the loss overlay and
+   the win surface) keep their own restart/new-game/share actions; the
+   pause overlay is the one other floating layer. During play no state
+   change ever reflows the page — the control row is in the layout from
+   initial load — and the one in-flow insertion is the win surface at
+   endgame, which yields only the (by then inert) number pad by a single
+   row. */
 
 :root {
     --page: #eef0f3;

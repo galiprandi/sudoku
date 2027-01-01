@@ -27,7 +27,7 @@ A **board-first instrument, not a tutorial page**: the board and input controls 
 
 ## Capabilities and Constraints
 
-Confirmed functionality that must survive any redesign unchanged: generated puzzles with difficulty selection (Easy/Medium/Hard/Expert/Master) and the new-game flow, notes (pencil marks) mode, mistake counting with a 3-mistake game over, elapsed timer, keyboard digit entry, on-screen number pad with erase, restart, smart highlighting (peers, same-number, conflicts), automatic erasure of a placed digit from the pencil notes of its peer cells, accessibility labels, and PWA/offline/cache-update behavior.
+Confirmed functionality that must survive any redesign unchanged: generated puzzles with difficulty selection (Easy/Medium/Hard/Expert/Master) and the new-game flow, notes (pencil marks) mode, mistake counting with a 3-mistake game over, elapsed timer (visibility-gated: it accrues only while the window is visible and the game unpaused), keyboard digit entry, on-screen number pad with erase, restart, always-available play-time controls (New game, Restart, Pause, Share) rendered as a quiet control row between board and number pad, pause with a non-modal overlay that obscures the board and freezes the timer (Resume button or P key), mid-game sharing of progress text with offline clipboard fallback, smart highlighting (peers, same-number, conflicts), automatic erasure of a placed digit from the pencil notes of its peer cells, accessibility labels, and PWA/offline/cache-update behavior.
 
 Confirmed constraints:
 

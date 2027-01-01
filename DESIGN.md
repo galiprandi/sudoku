@@ -1,6 +1,6 @@
 ---
 name: Sudoku
-description: Quiet minimalist instrument for expert, recurrent players — board-first, low-fatigue, stable geometry, action-free play-time chrome, endgame-only configuration, one restrained accent.
+description: Quiet minimalist instrument for expert, recurrent players — board-first, low-fatigue, stable geometry, always-available quiet play-time controls, one restrained accent.
 colors:
   page: "#eef0f3"
   surface: "#ffffff"
@@ -125,7 +125,7 @@ components:
 
 # Design System: Sudoku (quiet instrument)
 
-**Status: this document records the resulting system after the 12-pass redesign, extended by the expert-oriented chrome simplification (how-to-play removed, configuration moved into the end-of-game flow, endgame overlay, quiet notes, Medium default + remembered difficulty, endgame sharing).** The pre-redesign baseline is preserved in git history (pass 2 commit `558d960`).
+**Status: this document records the resulting system after the 12-pass redesign, extended by the expert-oriented chrome simplification and the always-available play-time controls pass (how-to-play removed, quiet play-time control row with pause, visibility-gated timer, endgame overlay, quiet notes, Medium default + remembered difficulty, play-time and endgame sharing).** The pre-redesign baseline is preserved in git history (pass 2 commit `558d960`).
 
 ## Overview
 
@@ -133,7 +133,7 @@ components:
 
 A quiet, low-fatigue instrument for someone who plays Sudoku daily. The board is the page's dominant object and starts at y=47 on a 390px phone; everything else is compact, muted chrome that never competes with play. One restrained blue accent (#38648f) carries only actions and selection; surfaces are muted neutrals; there are no external fonts, no images, no shadows, no transitions, and no ornament. Geometry is stable by contract: opening any dialog moves nothing (the difficulty picker and the loss overlay render as floating layers; the status line reserves its height).
 
-The product is oriented to expert players: there is no help, rules or onboarding surface anywhere. The play-time chrome is nothing but the instruments of play — mistakes, timer, the pad, and one passive difficulty word. Configuration is modal to the new-game flow, which begins only where a game has just ended: a loss opens a floating decision surface (restart the same puzzle / start a new game), a win keeps a subdued inline surface with the same path. Both endgame surfaces also carry quiet sharing (result, app). Nothing actionable exists during active play.
+The product is oriented to expert players: there is no help, rules or onboarding surface anywhere. The play-time chrome is the instruments of play — mistakes, timer, the pad, one passive difficulty word — plus one quiet always-available control row (New game, Restart, Pause, Share) between the board and the pad. New-game configuration is modal to the picker card, reachable from the control row mid-game and from both endgame surfaces: a loss opens a floating decision surface (restart the same puzzle / start a new game), a win keeps a subdued inline surface with the same path. Both endgame surfaces also carry quiet sharing (result, app); the control row's Share offers the in-progress payload mid-game.
 
 ## Colors
 
@@ -177,10 +177,10 @@ A restrained neutral system, muted surfaces, one accent for actions and selectio
 
 ## Layout
 
-Board-first single column. Zones top→bottom: status band (wordmark left; passive difficulty word, mistakes + timer right) → the board → reserved status line → win surface (hidden until solved; inline, subdued) → number pad (3×3 digits, erase, demoted notes control). Two floating layers exist only at endgame: the loss overlay (fixed, translucent page-tint backdrop, centered card, board visible behind) and the difficulty picker card (fixed, centered, opened only from an endgame New game action). During active play no overlay, no picker, no extra row exists at all.
+Board-first single column. Zones top→bottom: status band (wordmark left; passive difficulty word, mistakes + timer right) → the board → reserved status line → win surface (hidden until solved; inline, subdued) → play-time control row (always available, reserved from initial load) → mid-game share status line (reserved height) → number pad (3×3 digits, erase, demoted notes control). Three floating layers: the loss overlay (fixed, translucent page-tint backdrop, centered card, board visible behind), the pause overlay (same pattern, fixed, non-modal, obscuring the board while paused), and the difficulty picker card (fixed, centered, opened from the control row's New game or an endgame New game action).
 
 Measured geometry (headless Chromium, `test-offline.js`):
-- Mobile 390×844: scrollHeight exactly 844 (no scroll). Status band is one line (header bottom y=35), board 366×366 at y=47 — the board's top edge moved up from the redesign's y=103 because the play-time controls row no longer exists. Pad bottom y=668; the whole input cluster sits well inside the first screen.
+- Mobile 390×844: the board starts at y=47 — its position unchanged by any state change. The always-available control row sits between the board's status line and the pad; it is in the layout from initial load, so board geometry is stable across all states (active, paused, picker open, endgame). Scroll-free single-screen fit is preserved on compact viewports via the existing under-700px-height compaction.
 - Desktop 1440×900: scrollHeight exactly 900. Board 480×480 at y=47; pad bottom y=782; everything on one screen.
 - Stable geometry: during play nothing ever reflows. The loss overlay and picker are floating layers that move nothing. The one insertion in flow is the win surface, which appears between the status line and the pad when the game is solved — the pad (inert by then) yields exactly one row; the board and everything above it never move (measured: board top y=47 in both states, one screen). Toggling notes changes no geometry (measured byte-identical rect before/after).
 - Safe areas: body padding uses `max(env(safe-area-inset-*), spacing)`; `viewport-fit=cover`; compact mode under 700px viewport height (44px pad/notes, tighter gaps).
@@ -207,9 +207,13 @@ Flat by contract: zero shadows, zero glows. Depth is expressed only by tonal sep
 **Endgame surfaces** — the only place configuration and sharing live.
 - **Loss overlay** (`#loss-overlay`): fixed full-viewport layer over a translucent page-tint backdrop (rgba(238,240,243,0.84)) — the board stays visible behind it. Centered bordered card: error-ink title "Game over", muted "3 of 3 mistakes.", a two-column action row (Restart this puzzle / New game), and quiet share affordances. `role="dialog"` + `aria-labelledby`, non-modal (never a focus trap); focus moves into the card when the game ends. It appears exactly on loss — never on load, never after a new game begins.
 - **Win surface** (`#win-surface`): deliberately subdued — no overlay. The inline message line reads "Puzzle solved." and the surface is a small centered row (New game, Share result, Share app) that appears inline between the status line and the pad when the board is solved — it sits next to the win notice (never below the fold, even on short viewports) and pushes only the now-inert pad down by its own one row height, so a finished puzzle always has a reachable next-game path.
-- **Sharing** (both surfaces): "Share result" (difficulty, outcome, time as one compact text) and "Share app" (the app URL). Web Share API where available (user cancellation is not a failure), clipboard fallback otherwise — both work offline; if neither is available the tap resolves to a reserved-height status line ("Copied to clipboard." / "Sharing unavailable.") — never an error, never a dead button. No share affordance exists during active play.
+- **Sharing** (both surfaces): "Share result" (difficulty, outcome, time as one compact text) and "Share app" (the app URL). Web Share API where available (user cancellation is not a failure), clipboard fallback otherwise — both work offline; if neither is available the tap resolves to a reserved-height status line ("Copied to clipboard." / "Sharing unavailable.") — never an error, never a dead button. During active play the control row's quiet Share offers the progress payload instead: `Sudoku — <Difficulty> — In progress — <elapsed>` plus the app URL in a single share; no share affordance exists on the board itself.
 
-**Difficulty picker** — a centered card opened only from an endgame surface's New game action: `role="dialog"` + `aria-labelledby`, title "New game", five 44px options (Easy/Medium/Hard/Expert/Master) with `aria-current` on the remembered difficulty, Cancel. Escape and outside-click dismiss and return focus to the triggering surface. First-time players default to Medium; the difficulty chosen for a new game is remembered in `localStorage` (`sudoku.difficulty`) and preselected the next time — storage failures (private mode, disabled storage, corrupted values) degrade silently to Medium.
+**Play-time control row** — four quiet outline buttons (New game, Restart, Pause, Share) in a four-column grid between the board's status line and the input cluster: 44px min-height touch targets, accent border on surface, radius 6, no icons, no transitions, 0.85rem semibold labels. The row is in the layout from initial load in every state, so it never moves the board (stable-geometry contract). New game opens the same difficulty picker card mid-game (selecting a difficulty discards the in-progress game immediately, no confirmation; Cancel aborts with no game change). Restart restarts the current puzzle immediately, no confirmation. Pause toggles the pause overlay (the button carries `aria-pressed` and a quiet active tint). Share delivers the in-progress payload (`Sudoku — <Difficulty> — In progress — <elapsed>`) plus the app URL in one share; its copy outcome reports to a reserved-height status line directly under the row.
+
+**Pause overlay** (`#pause-overlay`) — same floating pattern as the loss overlay: fixed full-viewport layer over the translucent page-tint backdrop, centered bordered card, `role="dialog"` + `aria-labelledby`, non-modal (never a focus trap). It visually obscures the board so play cannot continue while paused; the timer freezes, mistakes count and board state remain intact, and all pad and board input is ignored. Resume via the Resume button inside the card or the P key (P toggles pause). The timer is visibility-gated independently of pause: elapsed time accrues only while the window is visible AND unpaused — hiding the tab freezes the anchor, returning visible restarts it, and paused + hidden can never double-count or lose time.
+
+**Difficulty picker** — a centered card opened from the control row's New game (mid-game) or an endgame surface's New game action: `role="dialog"` + `aria-labelledby`, title "New game", five 44px options (Easy/Medium/Hard/Expert/Master) with `aria-current` on the remembered difficulty, Cancel. Escape and outside-click dismiss and return focus to the triggering surface. First-time players default to Medium; the difficulty chosen for a new game is remembered in `localStorage` (`sudoku.difficulty`) and preselected the next time — storage failures (private mode, disabled storage, corrupted values) degrade silently to Medium.
 
 **Status band** — wordmark left; passive difficulty word, "Mistakes n/3" (turns error-red with "— one left" at 2/3) and tabular-nums timer right; `aria-live` message line under the board reserves its height and carries only the subdued win notice (the loss outcome lives in the overlay).
 
@@ -218,8 +222,8 @@ Flat by contract: zero shadows, zero glows. Depth is expressed only by tonal sep
 ### Do
 - **Do** keep the board the first interactive surface and the dominant object at every viewport.
 - **Do** keep all chrome compact and quiet: no element above the board may exceed one line.
-- **Do** keep play-time chrome free of actions: during a game the only controls are the instruments of play (pad, notes, board) — never new-game, difficulty or share affordances.
-- **Do** begin every new game from an endgame surface; keep the difficulty picker reachable from both win and loss.
+- **Do** keep play-time controls quiet: the control row is the only action surface during play — four subdued outline buttons, always in the same place, never reflowing the board.
+- **Do** keep new games flowing through the one difficulty picker, whether opened mid-game from the control row or from an endgame surface; keep it reachable from both win and loss.
 - **Do** keep geometry stable: overlays never reflow; during play every state change happens in reserved space. The one in-flow insertion is the win surface at endgame, which yields the (inert) pad by a single row and never moves the board.
 - **Do** keep one accent for actions and selection only; red/green are semantics.
 - **Do** keep touch targets ≥44px (pad/notes ≥48px) and focus-visible outlines everywhere.
@@ -235,4 +239,4 @@ Flat by contract: zero shadows, zero glows. Depth is expressed only by tonal sep
 - **Don't** put instructional text above the board.
 - **Don't** introduce dark mode, game-state persistence, undo/redo, auto-notes, hints, or statistics (the remembered difficulty preference is the one deliberate exception).
 - **Don't** let any state change move the board or the number pad.
-- **Don't** use overlays for anything but the loss endgame (and the picker it opens); wins stay inline and subdued.
+- **Don't** use overlays for anything but the loss endgame, the pause state, and the picker; wins stay inline and subdued.
