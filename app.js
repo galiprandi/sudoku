@@ -180,6 +180,20 @@ function clearCandidates(index) {
     candidates[index].clear();
 }
 
+// Pure candidate bookkeeping: when a digit is placed, that digit stops
+// being a valid note in every empty peer cell (same row, column, or 3x3
+// box). Filled and given cells keep their (irrelevant) notes untouched;
+// nothing here moves focus, changes geometry, or counts as a mistake.
+function clearPeerCandidates(index, digit) {
+    for (let other = 0; other < 81; other += 1) {
+        if (other !== index
+            && cellValue(other) === 0
+            && sharesUnitWith(index, other)) {
+            candidates[other].delete(digit);
+        }
+    }
+}
+
 function clearAllCandidates() {
     for (let index = 0; index < 81; index += 1) {
         clearCandidates(index);
@@ -383,6 +397,7 @@ function enterDigit(digit) {
     const column = selectedIndex % 9;
     entries[row][column] = digit;
     clearCandidates(selectedIndex);
+    clearPeerCandidates(selectedIndex, digit);
 
     if (digit !== solutionValue(selectedIndex)) {
         mistakeCount += 1;
