@@ -458,6 +458,91 @@ h1 {
     background: var(--accent-tint);
 }
 
+/* Notes power tools: same subdued idiom as the notes toggle — quiet text
+   affordances filling the pad's last row, fixed geometry, state never
+   moving the layout. The disabled undo keeps its slot (stable geometry). */
+.notes-tool-button {
+    min-height: 48px;
+    margin: 0;
+    border: 0;
+    border-radius: 6px;
+    color: var(--ink-muted);
+    background: transparent;
+    font: inherit;
+    font-size: 0.8rem;
+    font-weight: 500;
+    cursor: pointer;
+    touch-action: manipulation;
+    user-select: none;
+}
+
+.notes-tool-button:focus-visible {
+    outline: 2px solid var(--focus);
+    outline-offset: -2px;
+}
+
+.notes-tool-button:disabled {
+    color: var(--line);
+    cursor: default;
+}
+
+@media (hover: hover) {
+    .notes-tool-button:hover:not(:disabled) {
+        background: var(--hover-tint);
+    }
+}
+
+/* The notes tool menu: a small fixed popover in the difficulty-picker
+   idiom — centered, overlaying rather than reflowing, so board and pad
+   geometry never move. No transitions, no shadows. */
+.notes-tool-menu {
+    position: fixed;
+    bottom: calc(var(--space-4) + env(safe-area-inset-bottom, 0px));
+    left: 50%;
+    z-index: 40;
+    display: flex;
+    flex-direction: column;
+    width: min(14rem, calc(100vw - 2 * var(--space-4)));
+    padding: var(--space-1);
+    border: 1px solid var(--line-strong);
+    border-radius: 8px;
+    background: var(--surface);
+    transform: translateX(-50%);
+}
+
+.notes-tool-menu[hidden] {
+    display: none;
+}
+
+.notes-tool-menu__item {
+    min-height: 44px;
+    padding: var(--space-1) var(--space-3);
+    border: 0;
+    border-radius: 6px;
+    color: var(--ink);
+    background: transparent;
+    font: inherit;
+    font-size: 0.95rem;
+    text-align: left;
+    cursor: pointer;
+}
+
+.notes-tool-menu__item:focus-visible {
+    outline: 2px solid var(--focus);
+    outline-offset: -2px;
+}
+
+.notes-tool-menu__item:disabled {
+    color: var(--line);
+    cursor: default;
+}
+
+@media (hover: hover) {
+    .notes-tool-menu__item:hover:not(:disabled) {
+        background: var(--hover-tint);
+    }
+}
+
 /* Buttons shared by the endgame surfaces. */
 .primary-button {
     min-height: 44px;

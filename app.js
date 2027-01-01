@@ -267,6 +267,128 @@ function recordGameEnd(stats, difficulty, outcome, solveSeconds) {
     return stats;
 }
 // ---- End of personal statistics --------------------------------------------
+
+// ---- Notes power tools -----------------------------------------------------
+// Deliberately self-contained and pure (no DOM, no mutable game state) so
+// test-offline.js can extract and unit-test it in Node. The block operates
+// on plain data passed in by the wiring below:
+//
+//   - puzzle: 9x9 grid of givens (0 = empty) — never mutated
+//   - values: 9x9 grid of current entries (0 = empty) — never mutated
+//   - notes: array of 81 Sets of digits 1-9 — mutated in place by the
+//     mutating operations, or snapshotted/restored by the undo helpers
+//
+// THE SCANNER-NOT-SOLVER CONTRACT: computeCandidatesForCell knows exactly
+// one rule — a digit is a candidate when it is absent from the cell's row,
+// column, and 3x3 box in the current values grid. It never evaluates
+// correctness beyond that rule-based absence: it does not look at the
+// solution, does not run elimination logic, and does not judge existing
+// notes. A note that is wrong only because of deeper logic (hidden pairs,
+// pointing lines, the eventual solution digit) is kept, because detecting
+// it would be solving, and these are tools — never a hint engine.
+
+function candidateToolSharesUnitWith(firstIndex, secondIndex) {
+    if (firstIndex === secondIndex) {
+        return false;
+    }
+    const firstRow = Math.floor(firstIndex / 9);
+    const firstColumn = firstIndex % 9;
+    const secondRow = Math.floor(secondIndex / 9);
+    const secondColumn = secondIndex % 9;
+    return firstRow === secondRow
+        || firstColumn === secondColumn
+        || (Math.floor(firstRow / 3) === Math.floor(secondRow / 3)
+            && Math.floor(firstColumn / 3) === Math.floor(secondColumn / 3));
+}
+
+function candidateToolIsGiven(puzzle, index) {
+    return puzzle[Math.floor(index / 9)][index % 9] !== 0;
+}
+
+function candidateToolValue(values, index) {
+    return values[Math.floor(index / 9)][index % 9];
+}
+
+// The one rule: digits not present in the cell's row, column, or box.
+function computeCandidatesForCell(values, index) {
+    const present = new Set();
+    for (let other = 0; other < 81; other += 1) {
+        if (other !== index && candidateToolSharesUnitWith(index, other)) {
+            const value = candidateToolValue(values, other);
+            if (value !== 0) {
+                present.add(value);
+            }
+        }
+    }
+    const result = [];
+    for (let digit = 1; digit <= 9; digit += 1) {
+        if (!present.has(digit)) {
+            result.push(digit);
+        }
+    }
+    return result;
+}
+
+// Auto-fill: every empty non-given cell's notes are overwritten with the
+// rule-based candidate set. Givens and filled cells are untouched (their
+// notes, however stale, are irrelevant to them and are not the tool's
+// business). Returns the count of cells whose notes were written.
+function autoFillNotes(puzzle, values, notes) {
+    let filled = 0;
+    for (let index = 0; index < 81; index += 1) {
+        if (candidateToolIsGiven(puzzle, index) || candidateToolValue(values, index) !== 0) {
+            continue;
+        }
+        const scanned = computeCandidatesForCell(values, index);
+        notes[index].clear();
+        for (const digit of scanned) {
+            notes[index].add(digit);
+        }
+        filled += 1;
+    }
+    return filled;
+}
+
+// Clear scopes: "all" empties every note on the board; "unit" empties the
+// notes of every cell sharing the selected cell's row, column, or box —
+// the selected cell itself included (its notes are inside all three of its
+// own units). Notes are meaningless on givens and filled cells, so both
+// scopes clear indiscriminately wherever notes exist; the board entries
+// themselves are never touched. Returns the count of notes removed.
+function clearNotesInScope(notes, scope, selectedIndex) {
+    let removed = 0;
+    for (let index = 0; index < 81; index += 1) {
+        const inScope = scope === "all"
+            || (Number.isInteger(selectedIndex) && index === selectedIndex)
+            || (Number.isInteger(selectedIndex) && candidateToolSharesUnitWith(index, selectedIndex));
+        if (!inScope) {
+            continue;
+        }
+        removed += notes[index].size;
+        notes[index].clear();
+    }
+    return removed;
+}
+
+// Undo composition: the tools mutate notes in bulk, so each action takes
+// a flat snapshot beforehand and can hand it back for restoration. This is
+// the simple single-action undo the pitch allows in the absence of a
+// general undo stack — one level deep, invalidated by any new game.
+function snapshotNotes(notes) {
+    return notes.map((cellNotes) => [...cellNotes]);
+}
+
+function restoreNotesSnapshot(notes, snapshot) {
+    for (let index = 0; index < 81; index += 1) {
+        notes[index].clear();
+        for (const digit of snapshot[index]) {
+            notes[index].add(digit);
+        }
+    }
+}
+
+// ---- End of notes power tools ----------------------------------------------
+
 // Long-press threshold for the pad note-toggle gesture: long enough that a
 // deliberate tap never trips it, short enough for fast expert play.
 const LONG_PRESS_MS = 450;
@@ -503,6 +625,17 @@ let difficultyPickerTrigger = null;
 // Whether the game is paused (pause overlay visible). While paused all
 // board and pad input is ignored and the timer is frozen.
 let gamePaused = false;
+// Notes power tools runtime state. notesUndoSnapshot is a flat array of
+// digit arrays captured just before the last bulk notes action (auto-fill
+// or clear); notesUndoLabel is the verb the undo control exposes. One
+// level deep by design, and cleared on every new/restarted game.
+let notesUndoSnapshot = null;
+let notesUndoLabel = "";
+// Transient tool feedback in the reserved status line: render() owns the
+// solved/empty text, so this hold is consumed once per frame and a short
+// expiry lets the quiet confirmation fade back out without moving layout.
+let toolMessageHold = "";
+let toolMessageExpiryId = null;
 
 // Accessing window.localStorage itself can throw (disabled storage); this
 // helper degrades that to "no persistence" once per session.
@@ -905,7 +1038,11 @@ function render() {
     // the floating overlay, a win stays a quiet inline surface. The inline
     // message line only ever carries the subdued win notice (plus any
     // non-terminal transient feedback), never the loss outcome.
-    messageElement.textContent = solved && !gameLost ? "Puzzle solved." : "";
+    // Transient notes-tool feedback shares the one reserved line: it wins
+    // for the frame in which it was set, then the line falls back to its
+    // solved/empty steady state. The loss outcome never renders here.
+    messageElement.textContent = toolMessageHold || (solved && !gameLost ? "Puzzle solved." : "");
+    updateNotesUndoControl();
     boardElement.classList.toggle("sudoku-board--complete", solved && !gameLost);
     boardElement.classList.toggle("sudoku-board--locked", gameLost);
 
@@ -1090,6 +1227,11 @@ function resetGameState() {
         entries[row] = currentPuzzle[row].slice();
     }
     clearAllCandidates();
+    // A fresh or restarted puzzle invalidates the notes undo snapshot: the
+    // bulk action it would restore belonged to the abandoned game.
+    releaseNotesUndo();
+    toolMessageHold = "";
+    closeToolMenu(false);
     selectedIndex = null;
     mistakeCount = 0;
     gameLost = false;
@@ -1392,6 +1534,276 @@ notesToggleButton.addEventListener("click", () => {
         cells[selectedIndex].focus();
     }
 });
+
+// ---- Notes power tools wiring ------------------------------------------------
+// Two quiet text affordances complete the input cluster's bottom row, in
+// the same subdued idiom as the notes toggle. Both follow the pad's
+// long-press contract: a tap runs the primary action, a long-press
+// (touch/pen only) opens a small secondary menu — fill all / clear all /
+// clear unit / undo of the last bulk action. The tools mutate only notes,
+// never entries or givens, and never look at the solution: they are a
+// candidate scanner, not a solver or a hint.
+
+const TOOL_MENU_LONG_PRESS_MS = LONG_PRESS_MS;
+
+function showToolMessage(text) {
+    // The hold lives until the expiry fires: every render in between
+    // (digit entries, selections) keeps the confirmation visible, and it
+    // falls back to the steady solved/empty state only after the timeout.
+    toolMessageHold = text;
+    render();
+    if (toolMessageExpiryId !== null) {
+        clearTimeout(toolMessageExpiryId);
+    }
+    toolMessageExpiryId = setTimeout(() => {
+        toolMessageExpiryId = null;
+        toolMessageHold = "";
+        render();
+    }, 2400);
+}
+
+function captureNotesUndo(label) {
+    notesUndoSnapshot = snapshotNotes(candidates);
+    notesUndoLabel = label;
+}
+
+function releaseNotesUndo() {
+    notesUndoSnapshot = null;
+    notesUndoLabel = "";
+}
+
+function performAutoFillNotes() {
+    if (boardLocked || gamePaused) {
+        return;
+    }
+    startTimer();
+    captureNotesUndo("Undo auto-fill");
+    const filled = autoFillNotes(currentPuzzle, entries, candidates);
+    scheduleSave();
+    if (filled === 0) {
+        releaseNotesUndo();
+        showToolMessage("No empty cells to fill.");
+    } else {
+        showToolMessage(`Notes filled in ${filled} cell${filled === 1 ? "" : "s"}.`);
+    }
+}
+
+function performClearNotes(scope) {
+    if (boardLocked || gamePaused) {
+        return;
+    }
+    if (scope === "unit" && selectedIndex === null) {
+        showToolMessage("Select a cell first.");
+        return;
+    }
+    startTimer();
+    captureNotesUndo("Undo clear");
+    const removed = clearNotesInScope(candidates, scope, selectedIndex);
+    scheduleSave();
+    if (removed === 0) {
+        releaseNotesUndo();
+        showToolMessage("No notes to clear.");
+    } else {
+        const scopeText = scope === "all" ? "board" : "unit";
+        showToolMessage(`Cleared ${removed} note${removed === 1 ? "" : "s"} in ${scopeText}.`);
+    }
+}
+
+function performNotesUndo() {
+    if (boardLocked || gamePaused || notesUndoSnapshot === null) {
+        return;
+    }
+    const restoring = notesUndoSnapshot;
+    // Taking the action back is itself a mutation of the notes state, so
+    // the pre-undo state becomes the new undo snapshot: a second undo
+    // restores the bulk action, behaving like a one-level toggle.
+    const before = snapshotNotes(candidates);
+    restoreNotesSnapshot(candidates, restoring);
+    notesUndoSnapshot = before;
+    scheduleSave();
+    showToolMessage("Notes action undone.");
+}
+
+// The tool menu is a single small popover anchored in the input cluster,
+// reused by both tool buttons: fixed-position chrome in the picker idiom,
+// dismissed by its own buttons, Escape, or any outside pointerdown. It
+// never moves the board or pad geometry.
+const toolMenu = document.createElement("div");
+toolMenu.className = "notes-tool-menu";
+toolMenu.setAttribute("role", "menu");
+toolMenu.hidden = true;
+document.body.appendChild(toolMenu);
+// hoisted-var: null until the tools row is built below; closeToolMenu is
+// safe to call before that because resetGameState only runs after start.
+var toolMenuOpener = null;
+
+function closeToolMenu(refocus = true) {
+    toolMenu.hidden = true;
+    const opener = toolMenuOpener;
+    toolMenuOpener = null;
+    document.removeEventListener("pointerdown", handleToolMenuOutside, true);
+    document.removeEventListener("keydown", handleToolMenuKeydown, true);
+    if (refocus && opener) {
+        opener.focus();
+    }
+}
+
+function handleToolMenuOutside(event) {
+    if (!toolMenu.hidden && !toolMenu.contains(event.target) && event.target !== toolMenuOpener) {
+        closeToolMenu(false);
+    }
+}
+
+function handleToolMenuKeydown(event) {
+    if (!toolMenu.hidden && event.key === "Escape") {
+        event.preventDefault();
+        event.stopPropagation();
+        closeToolMenu(true);
+    }
+}
+
+function openToolMenu(opener, entries) {
+    toolMenu.replaceChildren();
+    toolMenuOpener = opener;
+    for (const entry of entries) {
+        const item = document.createElement("button");
+        item.type = "button";
+        item.className = "notes-tool-menu__item";
+        item.setAttribute("role", "menuitem");
+        item.textContent = entry.label;
+        if (entry.disabled) {
+            item.disabled = true;
+        }
+        item.addEventListener("click", () => {
+            closeToolMenu(false);
+            entry.action();
+            if (selectedIndex !== null) {
+                cells[selectedIndex].focus();
+            }
+        });
+        toolMenu.appendChild(item);
+    }
+    toolMenu.hidden = false;
+    document.addEventListener("pointerdown", handleToolMenuOutside, true);
+    document.addEventListener("keydown", handleToolMenuKeydown, true);
+    const firstItem = toolMenu.querySelector("button:not([disabled])");
+    if (firstItem) {
+        firstItem.focus();
+    }
+}
+
+function toolMenuEntries(kind) {
+    if (kind === "fill") {
+        return [
+            { label: "Fill all notes", action: performAutoFillNotes },
+            {
+                label: notesUndoLabel || "Undo",
+                action: performNotesUndo,
+                disabled: notesUndoSnapshot === null
+            }
+        ];
+    }
+    return [
+        { label: "Clear all notes", action: () => performClearNotes("all") },
+        {
+            label: "Clear notes in unit",
+            action: () => performClearNotes("unit"),
+            disabled: selectedIndex === null
+        },
+        {
+            label: notesUndoLabel || "Undo",
+            action: performNotesUndo,
+            disabled: notesUndoSnapshot === null
+        }
+    ];
+}
+
+function makeNotesToolButton(id, label, primaryAction, menuKind) {
+    const button = document.createElement("button");
+    button.type = "button";
+    button.id = id;
+    button.className = "notes-tool-button";
+    button.textContent = label;
+    button.setAttribute("aria-label", `${label}. Long-press for options.`);
+
+    let longPressTimer = null;
+    let longPressFired = false;
+    const cancelLongPress = () => {
+        if (longPressTimer !== null) {
+            clearTimeout(longPressTimer);
+            longPressTimer = null;
+        }
+    };
+
+    // Same long-press contract as the pad digits: touch/pen only, a normal
+    // tap never trips it, and once the menu opened the trailing click is
+    // suppressed so the primary action never double-fires.
+    button.addEventListener("pointerdown", (event) => {
+        if (event.pointerType !== "touch" && event.pointerType !== "pen") {
+            return;
+        }
+        longPressFired = false;
+        cancelLongPress();
+        longPressTimer = setTimeout(() => {
+            longPressTimer = null;
+            longPressFired = true;
+            openToolMenu(button, toolMenuEntries(menuKind));
+        }, TOOL_MENU_LONG_PRESS_MS);
+    });
+    button.addEventListener("pointerup", cancelLongPress);
+    button.addEventListener("pointercancel", cancelLongPress);
+    button.addEventListener("pointerleave", cancelLongPress);
+
+    button.addEventListener("click", () => {
+        if (!longPressFired) {
+            primaryAction();
+            if (selectedIndex !== null) {
+                cells[selectedIndex].focus();
+            }
+        }
+        longPressFired = false;
+    });
+
+    // Keyboard parity for the secondary menu: Alt+ArrowDown (or the
+    // context-menu style Shift+F10 is overkill here) opens the same menu
+    // without the long-press, keeping the tool keyboard-accessible.
+    button.addEventListener("keydown", (event) => {
+        if (event.altKey && event.key === "ArrowDown") {
+            event.preventDefault();
+            openToolMenu(button, toolMenuEntries(menuKind));
+        }
+    });
+    return button;
+}
+
+// The tools row completes the pad rectangle: fill, clear, and the
+// one-level undo. Undo is always in place (stable geometry) but disabled
+// whenever there is no bulk action to take back.
+const notesFillButton = makeNotesToolButton("notes-fill", "Fill notes", performAutoFillNotes, "fill");
+const notesClearButton = makeNotesToolButton("notes-clear", "Clear notes", () => performClearNotes("all"), "clear");
+const notesUndoButton = document.createElement("button");
+notesUndoButton.type = "button";
+notesUndoButton.id = "notes-undo";
+notesUndoButton.className = "notes-tool-button";
+notesUndoButton.textContent = "Undo";
+notesUndoButton.disabled = true;
+notesUndoButton.addEventListener("click", () => {
+    performNotesUndo();
+    if (selectedIndex !== null) {
+        cells[selectedIndex].focus();
+    }
+});
+numberPadElement.appendChild(notesFillButton);
+numberPadElement.appendChild(notesClearButton);
+numberPadElement.appendChild(notesUndoButton);
+
+function updateNotesUndoControl() {
+    const available = notesUndoSnapshot !== null && !boardLocked;
+    notesUndoButton.disabled = !available;
+    notesUndoButton.setAttribute("aria-label", available
+        ? `${notesUndoLabel || "Undo notes action"}`
+        : "Undo notes action (nothing to undo)");
+}
 restartButton.addEventListener("click", restartGame);
 newGameButton.addEventListener("click", handleNewGameClick);
 winNewGameButton.addEventListener("click", handleNewGameClick);
