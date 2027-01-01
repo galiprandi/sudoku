@@ -213,6 +213,13 @@ Flat by contract: zero shadows, zero glows. Depth is expressed only by tonal sep
 
 **Status band** — wordmark left; passive difficulty word, "Mistakes n/3" (turns error-red with "— one left" at 2/3) and tabular-nums timer right; `aria-live` message line under the board reserves its height and carries only the subdued win notice (the loss outcome lives in the overlay).
 
+## Performance
+
+- **Zero runtime dependencies, zero network.** Everything is system fonts, one stylesheet and two small scripts; after first load the entire app is served from the service worker cache.
+- **New-game generation never blocks the flow.** Puzzle generation (expert/master can take a noticeable moment on slow mobile devices) is hoisted off the click path: the next puzzle is pre-generated during browser idle time — `requestIdleCallback` where available, a deferred `setTimeout` fallback where not — for the currently remembered difficulty and held in a single in-memory slot (never persisted). Starting a new game consumes the slot instantly on a hit and falls back to the synchronous generation of old on a miss or a stale (difficulty-changed) slot; after every use the slot is refilled in idle time. Generation failures are silent there and never change the error behavior of the synchronous path.
+- **Pre-generation is invisible to play.** It runs at most one at a time, touches neither the DOM nor game state, is aborted when the page goes hidden, and rescheduled when it becomes visible again — it can never compete with input or rendering.
+- **Input handling is allocation-light.** Rendering reuses the 81 cell nodes and pad buttons; state changes toggle classes only (stable-geometry contract above).
+
 ## Do's and Don'ts
 
 ### Do

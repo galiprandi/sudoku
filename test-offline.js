@@ -174,6 +174,220 @@ function check(name, condition, detail = "") {
     return ok;
 }
 
+// ---- Unit coverage: puzzle pre-generation ---------------------------------
+//
+// These tests exercise the pre-generation module from app.js directly in
+// Node with injected fake idle callbacks — no DOM, no timers ticking on
+// their own. The harness drives the scheduled work by hand, so slot hit,
+// slot miss, difficulty-mismatch invalidation and the API-absent fallback
+// are deterministic.
+
+function loadPregeneratorFactory() {
+    const source = fs.readFileSync(path.join(ROOT, "app.js"), "utf8");
+    const start = source.indexOf("function createPuzzlePregenerator(");
+    if (start === -1) {
+        throw new Error("createPuzzlePregenerator not found in app.js");
+    }
+    // The function ends where the page-instance comment begins.
+    const endMarker = "// The one pre-generation instance for this page.";
+    const end = source.indexOf(endMarker, start);
+    if (end === -1) {
+        throw new Error("createPuzzlePregenerator block end not found in app.js");
+    }
+    const code = source.slice(start, end);
+    return new Function(`${code}\nreturn createPuzzlePregenerator;`)();
+}
+
+function makeDeferredHarness() {
+    // Manual deferred callback queue standing in for setTimeout/rIC.
+    const queue = [];
+    let nextId = 1;
+    const idOf = new Map();
+    const request = (callback) => {
+        queue.push(callback);
+        idOf.set(callback, nextId);
+        return nextId++;
+    };
+    const cancel = (id) => {
+        const index = queue.findIndex((callback) => idOf.get(callback) === id);
+        if (index !== -1) {
+            queue.splice(index, 1);
+        }
+    };
+    const flush = () => {
+        const pendingRun = queue.splice(0);
+        for (const callback of pendingRun) {
+            callback();
+        }
+    };
+    return { queue, request, cancel, flush };
+}
+
+function runPregeneratorUnitTests() {
+    console.log("\n== Phase 0: pre-generation unit tests (Node, injected idle callbacks) ==");
+    const createFactory = loadPregeneratorFactory();
+    const { generatePuzzle } = require("./puzzle.js");
+
+    // -- Slot hit: a puzzle pre-generated for the requested difficulty is
+    //    consumed instantly, carrying its seed and difficulty. -------------
+    {
+        const harness = makeDeferredHarness();
+        let stored = "medium";
+        const pregen = createFactory({
+            generate: (difficulty) => generatePuzzle(difficulty),
+            readDifficulty: () => stored,
+            requestIdleCallback: harness.request,
+            cancelIdleCallback: harness.cancel
+        });
+        pregen.schedule();
+        harness.flush();
+        check("pregen unit: slot filled after scheduled idle run", pregen.hasSlot() === true);
+        const taken = pregen.take("medium");
+        check("pregen unit: slot hit returns a complete puzzle for the difficulty",
+            taken !== null
+            && taken.difficulty === "medium"
+            && typeof taken.seed === "number"
+            && Array.isArray(taken.puzzle) && taken.puzzle.length === 9
+            && Array.isArray(taken.solution) && taken.solution.length === 9,
+            JSON.stringify(taken && { difficulty: taken.difficulty, seed: taken.seed }));
+        check("pregen unit: consuming the slot empties it", pregen.hasSlot() === false);
+    }
+
+    // -- Slot miss: nothing pre-generated (or already consumed) means the
+    //    caller falls back to synchronous generation. -----------------------
+    {
+        const harness = makeDeferredHarness();
+        let stored = "medium";
+        const pregen = createFactory({
+            generate: (difficulty) => generatePuzzle(difficulty),
+            readDifficulty: () => stored,
+            requestIdleCallback: harness.request,
+            cancelIdleCallback: harness.cancel
+        });
+        check("pregen unit: slot miss before any generation returns null",
+            pregen.take("medium") === null);
+        pregen.schedule();
+        harness.flush();
+        pregen.take("medium");
+        check("pregen unit: slot miss after consumption returns null",
+            pregen.take("medium") === null);
+    }
+
+    // -- Difficulty mismatch invalidation: the preference changed after the
+    //    slot was generated, so the stale slot is discarded silently and a
+    //    fresh puzzle is pre-generated for the new preference. -------------
+    {
+        const harness = makeDeferredHarness();
+        let stored = "medium";
+        const pregen = createFactory({
+            generate: (difficulty) => generatePuzzle(difficulty),
+            readDifficulty: () => stored,
+            requestIdleCallback: harness.request,
+            cancelIdleCallback: harness.cancel
+        });
+        pregen.schedule();
+        harness.flush();
+        check("pregen unit: take() with a different difficulty is a miss (no wrong puzzle)",
+            pregen.take("hard") === null);
+        // The preference changes: the medium slot is now stale.
+        stored = "hard";
+        pregen.schedule();
+        harness.flush();
+        const slot = pregen.peek();
+        check("pregen unit: stale slot discarded and regenerated for the new difficulty",
+            slot !== null && slot.difficulty === "hard",
+            JSON.stringify(slot && slot.difficulty));
+        check("pregen unit: take() hits after regeneration for the new difficulty",
+            pregen.take("hard") !== null);
+    }
+
+    // -- API-absent fallback: no requestIdleCallback injected, only the
+    //    deferred setTimeout path — generation still lands in the slot. ----
+    {
+        const timeouts = [];
+        const cleared = [];
+        const pregen = createFactory({
+            generate: (difficulty) => generatePuzzle(difficulty),
+            readDifficulty: () => "easy",
+            // Deliberately no requestIdleCallback/cancelIdleCallback.
+            setTimeout: (callback) => { timeouts.push(callback); return timeouts.length; },
+            clearTimeout: (id) => { cleared.push(id); timeouts[id - 1] = null; }
+        });
+        pregen.schedule();
+        check("pregen unit: fallback defers through setTimeout when the idle API is absent",
+            timeouts.length === 1 && pregen.hasSlot() === false,
+            `timeouts queued: ${timeouts.length}`);
+        for (const callback of timeouts.slice()) {
+            if (callback) callback();
+        }
+        check("pregen unit: fallback generation fills the slot for take()",
+            pregen.hasSlot() === true && pregen.take("easy") !== null);
+    }
+
+    // -- Never more than one at a time: scheduling twice queues one run. ---
+    {
+        const harness = makeDeferredHarness();
+        const pregen = createFactory({
+            generate: (difficulty) => generatePuzzle(difficulty),
+            readDifficulty: () => "medium",
+            requestIdleCallback: harness.request,
+            cancelIdleCallback: harness.cancel
+        });
+        pregen.schedule();
+        pregen.schedule();
+        pregen.schedule();
+        check("pregen unit: concurrent schedules collapse into a single queued run",
+            harness.queue.length === 1,
+            `queued: ${harness.queue.length}`);
+        harness.flush();
+        pregen.schedule();
+        check("pregen unit: a filled slot is never regenerated needlessly",
+            harness.queue.length === 0,
+            `queued: ${harness.queue.length}`);
+    }
+
+    // -- Failure isolation: when generation throws, the slot stays empty
+    //    and nothing propagates. -------------------------------------------
+    {
+        const harness = makeDeferredHarness();
+        const pregen = createFactory({
+            generate: () => { throw new Error("bounded retry exhaustion"); },
+            readDifficulty: () => "master",
+            requestIdleCallback: harness.request,
+            cancelIdleCallback: harness.cancel
+        });
+        pregen.schedule();
+        let threw = false;
+        try {
+            harness.flush();
+        } catch (error) {
+            threw = true;
+        }
+        check("pregen unit: a throwing generator fails silently (slot empty, no propagation)",
+            threw === false && pregen.hasSlot() === false && pregen.take("master") === null);
+    }
+
+    // -- Cancellation: a scheduled run can be aborted before it starts. ----
+    {
+        const harness = makeDeferredHarness();
+        const pregen = createFactory({
+            generate: (difficulty) => generatePuzzle(difficulty),
+            readDifficulty: () => "medium",
+            requestIdleCallback: harness.request,
+            cancelIdleCallback: harness.cancel
+        });
+        pregen.schedule();
+        pregen.cancel();
+        harness.flush();
+        check("pregen unit: cancel() aborts a scheduled run before generation",
+            pregen.hasSlot() === false && harness.queue.length === 0);
+        pregen.schedule();
+        harness.flush();
+        check("pregen unit: scheduling works again after a cancellation",
+            pregen.hasSlot() === true);
+    }
+}
+
 async function evaluate(cdp, sessionId, expression, awaitPromise = false) {
     const response = await cdp.send("Runtime.evaluate", {
         expression,
@@ -243,6 +457,11 @@ function typeKey(key) {
 // ---- Main ------------------------------------------------------------------
 
 async function main() {
+    // Pure Node unit coverage of the pre-generation module runs first: it
+    // needs no browser, so its evidence stands even where Chromium is
+    // unavailable.
+    runPregeneratorUnitTests();
+
     fs.mkdirSync(SHOT_DIR, { recursive: true });
     const chromiumBinary = process.argv.includes("--chromium")
         ? process.argv[process.argv.indexOf("--chromium") + 1]
