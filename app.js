@@ -23,6 +23,12 @@ const winNewGameButton = document.getElementById("win-new-game-button");
 const winShareResultButton = document.getElementById("win-share-result");
 const winShareAppButton = document.getElementById("win-share-app");
 const winShareStatusElement = document.getElementById("win-share-status");
+const winTimeElement = document.getElementById("win-time");
+const winDifficultyElement = document.getElementById("win-difficulty");
+const winVerdictElement = document.getElementById("win-verdict");
+const lossDetailElement = document.getElementById("loss-detail");
+const lossContextElement = document.getElementById("loss-context");
+const lossCloseElement = document.getElementById("loss-close");
 
 const DIFFICULTY_DISPLAY_NAMES = {
     easy: "Easy",
@@ -84,6 +90,13 @@ let elapsedSeconds = 0;
 let boardLocked = false;
 let wasGameLost = false;
 let wasSolved = false;
+// The loss overlay reveal trails the third mistake by the error-tint sweep,
+// so cause and effect connect visually. Reduced motion reveals instantly.
+let lossOverlayRevealed = false;
+let wasLossOverlayRevealed = false;
+let lossRevealTimeoutId = null;
+// The last correctly placed cell: origin of the win cascade wave.
+let lastPlacedIndex = null;
 // The endgame control whose click opened the difficulty picker, so Cancel
 // can hand focus back to it (the picker is only ever opened from endgame
 // surfaces — there is no configuration chrome during play).
@@ -93,6 +106,174 @@ function formatElapsedTime(totalSeconds) {
     const minutes = Math.floor(totalSeconds / 60);
     const seconds = totalSeconds % 60;
     return `${String(minutes).padStart(2, "0")}:${String(seconds).padStart(2, "0")}`;
+}
+
+// ---- Endgame earned-moment experience -------------------------------------
+// Pure, testable helpers plus the motion/haptic effects. Every visual effect
+// is compositor-only (opacity/transform in the stylesheet), one-shot, and
+// fully instant under prefers-reduced-motion: reduce. None of them delays
+// or blocks the win surface, the board lock, or input handling.
+
+// Win cascade: the wave steps outward one Chebyshev ring at a time from the
+// last placed cell. The furthest ring of a 9x9 board is 8 steps away, so the
+// last cell starts at 8 * 40 = 320ms and the 320ms animation ends at 640ms,
+// comfortably under the 900ms budget.
+const CASCADE_STEP_MS = 40;
+const CASCADE_TOTAL_MS = 700;
+
+function cascadeDelayMs(index, originIndex) {
+    const row = Math.floor(index / 9);
+    const column = index % 9;
+    const originRow = Math.floor(originIndex / 9);
+    const originColumn = originIndex % 9;
+    const distance = Math.max(Math.abs(row - originRow), Math.abs(column - originColumn));
+    return distance * CASCADE_STEP_MS;
+}
+
+// Loss sweep: error-tint pulse on the third mistaken cell before the overlay
+// opens, so cause and effect connect visually. Under reduced motion the
+// overlay reveals immediately (the sweep itself is instant via CSS).
+const LOSS_SWEEP_MS = 480;
+
+function prefersReducedMotion() {
+    return typeof window.matchMedia === "function"
+        && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+}
+
+function lossRevealDelayMs() {
+    return prefersReducedMotion() ? 0 : LOSS_SWEEP_MS;
+}
+
+// Win headline: the hero time, the difficulty line, and a short verdict that
+// varies with performance — quiet and factual, no exclamation marks.
+function winHeadline(totalSeconds, difficultyKey, mistakes) {
+    const difficultyName = DIFFICULTY_DISPLAY_NAMES[difficultyKey] || difficultyKey;
+    return {
+        time: formatElapsedTime(totalSeconds),
+        difficultyLine: `Solved — ${difficultyName}`,
+        verdict: mistakes === 0 ? "Flawless." : "Solved."
+    };
+}
+
+// Empty cells remaining on the board: drives the conditional "So close."
+// line on the loss overlay when the board was nearly complete.
+function emptyCellCount(entriesGrid) {
+    let empty = 0;
+    for (let row = 0; row < 9; row += 1) {
+        for (let column = 0; column < 9; column += 1) {
+            if (entriesGrid[row][column] === 0) {
+                empty += 1;
+            }
+        }
+    }
+    return empty;
+}
+
+const NEAR_COMPLETE_EMPTY_THRESHOLD = 10;
+
+// Micro-confetti: a modest one-shot burst (well under 40 pieces) in the
+// existing accent and neutral tones only — no new hues.
+const CONFETTI_COUNT = 24;
+const CONFETTI_COLORS = ["#38648f", "#2f5a85", "#5a6472", "#d3d8de", "#ccd9e8"];
+
+// Test hooks: pure endgame logic exposed for unit coverage in
+// test-offline.js. Read-only; the game never reads back through this object.
+window.SudokuEndgame = {
+    cascadeDelayMs,
+    lossRevealDelayMs,
+    prefersReducedMotion,
+    winHeadline,
+    emptyCellCount,
+    NEAR_COMPLETE_EMPTY_THRESHOLD,
+    CONFETTI_COUNT
+};
+
+// Loss time in the overlay's factual subtitle: minutes unpadded, seconds
+// padded ("Master — 8:12").
+function formatLossTime(totalSeconds) {
+    const minutes = Math.floor(totalSeconds / 60);
+    const seconds = totalSeconds % 60;
+    return `${minutes}:${String(seconds).padStart(2, "0")}`;
+}
+
+function clearEndgameEffects() {
+    for (const cell of cells) {
+        cell.classList.remove("cell--cascade");
+        cell.classList.remove("cell--loss-sweep");
+        cell.style.removeProperty("--cascade-delay");
+    }
+    for (const piece of document.querySelectorAll(".confetti-piece")) {
+        piece.remove();
+    }
+    if (lossRevealTimeoutId !== null) {
+        clearTimeout(lossRevealTimeoutId);
+        lossRevealTimeoutId = null;
+    }
+}
+
+// Win cascade: a one-time tint wave sweeping outward from the last placed
+// cell. Purely additive: it runs alongside the win surface, never instead
+// of it, and touches nothing but per-cell CSS classes and custom properties.
+function runWinCascade(originIndex) {
+    if (originIndex === null) {
+        return;
+    }
+    for (let index = 0; index < 81; index += 1) {
+        const cell = cells[index];
+        cell.style.setProperty("--cascade-delay", `${cascadeDelayMs(index, originIndex)}ms`);
+        cell.classList.add("cell--cascade");
+    }
+    setTimeout(() => {
+        for (const cell of cells) {
+            cell.classList.remove("cell--cascade");
+            cell.style.removeProperty("--cascade-delay");
+        }
+    }, CASCADE_TOTAL_MS + 200);
+}
+
+// Micro-confetti: one-shot burst around the win surface. Completely disabled
+// under reduced motion; self-removing well inside 2 seconds either way.
+function spawnConfetti() {
+    if (prefersReducedMotion()) {
+        return;
+    }
+    const anchor = winSurface.getBoundingClientRect();
+    const originX = anchor.left + anchor.width / 2;
+    const originY = Math.max(anchor.top, 0);
+    const fragment = document.createDocumentFragment();
+    for (let pieceIndex = 0; pieceIndex < CONFETTI_COUNT; pieceIndex += 1) {
+        const piece = document.createElement("span");
+        piece.className = "confetti-piece";
+        piece.setAttribute("aria-hidden", "true");
+        piece.style.background = CONFETTI_COLORS[pieceIndex % CONFETTI_COLORS.length];
+        piece.style.left = `${originX + (Math.random() - 0.5) * 40}px`;
+        piece.style.top = `${originY + (Math.random() - 0.5) * 12}px`;
+        piece.style.setProperty("--confetti-x", `${(Math.random() - 0.5) * 240}px`);
+        piece.style.setProperty("--confetti-y", `${90 + Math.random() * 110}px`);
+        piece.style.setProperty("--confetti-rot", `${(Math.random() - 0.5) * 420}deg`);
+        piece.style.setProperty("--confetti-delay", `${Math.floor(Math.random() * 120)}ms`);
+        fragment.appendChild(piece);
+    }
+    document.body.appendChild(fragment);
+    setTimeout(() => {
+        for (const piece of document.querySelectorAll(".confetti-piece")) {
+            piece.remove();
+        }
+    }, 1800);
+}
+
+// The one-time earned-moment effects of a solve. The win surface itself is
+// already visible when this runs — nothing here gates or delays it.
+function runWinEffects() {
+    runWinCascade(lastPlacedIndex);
+    spawnConfetti();
+    if (typeof navigator.vibrate === "function") {
+        try {
+            navigator.vibrate(30);
+        } catch (error) {
+            // Vibration is a nicety, never a dependency: silent degradation.
+        }
+    }
 }
 
 function updateTimerDisplay() {
@@ -326,6 +507,23 @@ function isSolved() {
     return true;
 }
 
+// The loss overlay trails the third mistake by the sweep duration; under
+// reduced motion the reveal is immediate and synchronous.
+function scheduleLossReveal() {
+    const delay = lossRevealDelayMs();
+    if (delay === 0) {
+        lossOverlayRevealed = true;
+        return;
+    }
+    if (lossRevealTimeoutId === null) {
+        lossRevealTimeoutId = setTimeout(() => {
+            lossRevealTimeoutId = null;
+            lossOverlayRevealed = true;
+            render();
+        }, delay);
+    }
+}
+
 function render() {
     // The board locks on both end states (game over and solved) so no
     // input can mutate a finished board and the pad, keys and cells all
@@ -355,27 +553,59 @@ function render() {
     notesToggleButton.setAttribute("aria-pressed", String(notesMode));
     notesToggleButton.classList.toggle("notes-toggle--active", notesMode);
     // The end of a game is a decision moment, not inline text: a loss gets
-    // the floating overlay, a win stays a quiet inline surface. The inline
-    // message line only ever carries the subdued win notice (plus any
-    // non-terminal transient feedback), never the loss outcome.
-    messageElement.textContent = solved && !gameLost ? "Puzzle solved." : "";
+    // the floating overlay, a win promotes its notice into the celebration
+    // headline on the inline win surface. The reserved message line stays
+    // empty at endgame (its height is reserved either way, so geometry is
+    // stable); it only ever carries non-terminal transient feedback.
+    messageElement.textContent = "";
     boardElement.classList.toggle("sudoku-board--complete", solved && !gameLost);
     boardElement.classList.toggle("sudoku-board--locked", gameLost);
+
+    // The win headline: the elapsed time as hero, the difficulty line, and
+    // a short verdict that varies with performance. Idempotent, so it is
+    // simply maintained on every render of a solved board.
+    if (solved && !gameLost) {
+        const headline = winHeadline(elapsedSeconds, currentDifficulty, mistakeCount);
+        winTimeElement.textContent = headline.time;
+        winDifficultyElement.textContent = headline.difficultyLine;
+        winVerdictElement.textContent = headline.verdict;
+    }
+
+    // The loss subtitle: factual and humane — difficulty and elapsed time,
+    // plus a conditional closing line when the board was nearly complete.
+    if (gameLost) {
+        const difficultyName = DIFFICULTY_DISPLAY_NAMES[currentDifficulty] || currentDifficulty;
+        lossDetailElement.textContent = "3 of 3 mistakes.";
+        lossContextElement.textContent = `${difficultyName} — ${formatLossTime(elapsedSeconds)}`;
+        lossCloseElement.hidden = !(emptyCellCount(entries) < NEAR_COMPLETE_EMPTY_THRESHOLD);
+    }
+
+    // The overlay reveal trails the third mistake by the error-tint sweep.
+    if (gameLost && !lossOverlayRevealed) {
+        scheduleLossReveal();
+    }
 
     // Endgame surfaces track their states on every render, so they appear
     // exactly when a game ends, never on load, and never after a new game
     // has begun (gameLost/solved are both false again by then).
-    lossOverlay.hidden = !gameLost;
+    lossOverlay.hidden = !(gameLost && lossOverlayRevealed);
     winSurface.hidden = !(solved && !gameLost);
 
     // On entering an end state, focus moves to the one recovery or next
-    // action instead of being dropped when the cells disable (F2).
+    // action instead of being dropped when the cells disable (F2). The
+    // loss focus lands when the overlay actually reveals.
     if (gameLost && !wasGameLost) {
+        // transition handled by scheduleLossReveal above
+    }
+    if (gameLost && lossOverlayRevealed && !wasLossOverlayRevealed) {
         restartButton.focus();
-    } else if (solved && !gameLost && !wasSolved) {
+    }
+    if (solved && !gameLost && !wasSolved) {
         winNewGameButton.focus();
+        runWinEffects();
     }
     wasGameLost = gameLost;
+    wasLossOverlayRevealed = gameLost && lossOverlayRevealed;
     wasSolved = solved && !gameLost;
     updateNumberPad();
 }
@@ -402,8 +632,15 @@ function enterDigit(digit) {
     if (digit !== solutionValue(selectedIndex)) {
         mistakeCount += 1;
         gameLost = mistakeCount >= MISTAKE_LIMIT;
+        if (gameLost) {
+            // The third mistake gets a one-time error-tint sweep on the
+            // mistaken cell before the overlay opens, connecting cause and
+            // effect. Compositor-only, instant under reduced motion.
+            cells[selectedIndex].classList.add("cell--loss-sweep");
+        }
     } else {
         clearPeerCandidates(selectedIndex, digit);
+        lastPlacedIndex = selectedIndex;
     }
 
     render();
@@ -520,6 +757,10 @@ function resetGameState() {
     boardLocked = false;
     wasGameLost = false;
     wasSolved = false;
+    lossOverlayRevealed = false;
+    wasLossOverlayRevealed = false;
+    lastPlacedIndex = null;
+    clearEndgameEffects();
     writeShareStatus(lossShareStatusElement, "");
     writeShareStatus(winShareStatusElement, "");
     resetTimer();

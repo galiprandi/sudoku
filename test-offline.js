@@ -357,8 +357,22 @@ async function main() {
         }
         check("three wrong entries end the game",
             await evaluate(cdp, sessionId, `Number((document.getElementById("mistake-counter").textContent.match(/Mistakes (\\d)\\//) || [])[1])`) === 3);
+        // The overlay reveal trails the third mistake by the error-tint
+        // sweep (<600ms), connecting cause and effect on the board.
+        check("the third mistake carries the error-tint sweep on the mistaken cell",
+            await evaluate(cdp, sessionId, `document.querySelectorAll(".cell--loss-sweep").length`) === 1);
+        check("the overlay does not open before the sweep connects cause and effect",
+            await evaluate(cdp, sessionId, `document.getElementById("loss-overlay").hidden`) === true);
+        await waitFor(cdp, sessionId, "loss overlay revealed after the sweep", `!document.getElementById("loss-overlay").hidden`);
         check("loss shows the floating overlay",
             await evaluate(cdp, sessionId, `document.getElementById("loss-overlay").hidden`) === false);
+        check("loss overlay title is the factual outcome",
+            await evaluate(cdp, sessionId, `document.getElementById("loss-title").textContent.trim()`) === "Three mistakes.");
+        check("loss subtitle carries difficulty and elapsed time",
+            await evaluate(cdp, sessionId, `/^Medium — \\d+:\\d{2}$/.test(document.getElementById("loss-context").textContent.trim())`) === true,
+            await evaluate(cdp, sessionId, `document.getElementById("loss-context").textContent.trim()`));
+        check("loss overlay does not show 'So close.' on a barely-started board",
+            await evaluate(cdp, sessionId, `document.getElementById("loss-close").hidden`) === true);
         check("loss overlay offers restart-same-puzzle",
             await evaluate(cdp, sessionId, `document.getElementById("restart-button").offsetParent !== null`) === true);
         check("loss overlay offers start-new-game",
@@ -410,6 +424,7 @@ async function main() {
                 break;
             }
         }
+        await waitFor(cdp, sessionId, "second loss overlay revealed", `!document.getElementById("loss-overlay").hidden`);
         check("second loss reopens the overlay",
             await evaluate(cdp, sessionId, `document.getElementById("loss-overlay").hidden`) === false);
         await evaluate(cdp, sessionId, `document.getElementById("new-game-button").click()`);
@@ -643,6 +658,7 @@ async function main() {
                 break;
             }
         }
+        await waitFor(cdp, sessionId, "offline loss overlay revealed", `!document.getElementById("loss-overlay").hidden`);
         check("offline: full gameplay reaches the loss overlay",
             await evaluate(cdp, sessionId, `document.getElementById("loss-overlay").hidden`) === false);
         check("offline: loss overlay carries both actions",
@@ -689,8 +705,45 @@ async function main() {
         check("offline: solved the puzzle through real keyboard entry",
             typed > 20 && await evaluate(cdp, sessionId, `document.getElementById("win-surface").hidden`) === false,
             `typed ${typed} digits`);
-        check("offline: win stays subtle — inline message, inline surface",
-            await evaluate(cdp, sessionId, `document.getElementById("message").textContent.trim() === "Puzzle solved." && document.getElementById("win-surface").offsetParent !== null && document.getElementById("loss-overlay").hidden`) === true);
+        check("win cascade wave is active on solved cells right after the solve",
+            await evaluate(cdp, sessionId, `document.querySelectorAll(".cell--cascade").length`) === 81,
+            await evaluate(cdp, sessionId, `String(document.querySelectorAll(".cell--cascade").length)`));
+        const confettiLive = await evaluate(cdp, sessionId, `document.querySelectorAll(".confetti-piece").length`);
+        check("confetti burst spawns around the win surface, bounded under 40",
+            confettiLive > 0 && confettiLive < 40, String(confettiLive));
+        check("cascade delays are staggered outward (origin ring zero, wave reaches further cells later)",
+            await evaluate(cdp, sessionId, `(() => {
+                const delays = Array.from(document.querySelectorAll(".cell--cascade")).map((cell) => Number((cell.style.getPropertyValue("--cascade-delay").match(/^(\\d+)ms$/) || [0, -1])[1]));
+                return delays.every((d) => d >= 0) && Math.min(...delays) === 0 && Math.max(...delays) <= 320 && new Set(delays).size > 1;
+            })()`) === true);
+        check("offline: win stays inline — no overlay, win surface visible",
+            await evaluate(cdp, sessionId, `document.getElementById("win-surface").offsetParent !== null && document.getElementById("loss-overlay").hidden`) === true);
+        const winHeadlineDom = JSON.parse(await evaluate(cdp, sessionId, `(() => JSON.stringify({
+            time: document.getElementById("win-time").textContent.trim(),
+            difficulty: document.getElementById("win-difficulty").textContent.trim(),
+            verdict: document.getElementById("win-verdict").textContent.trim(),
+            timeFontSize: getComputedStyle(document.getElementById("win-time")).fontSize,
+            verdictFontSize: getComputedStyle(document.getElementById("win-verdict")).fontSize,
+            buttonFontSize: getComputedStyle(document.getElementById("win-new-game-button")).fontSize,
+            timeColor: getComputedStyle(document.getElementById("win-time")).color
+        }))()`));
+        check("win hero is the elapsed time in tabular-nums accent, largest on the surface",
+            /^\d{2}:\d{2}$/.test(winHeadlineDom.time)
+            && winHeadlineDom.timeColor === "rgb(56, 100, 143)"
+            && parseFloat(winHeadlineDom.timeFontSize) > parseFloat(winHeadlineDom.verdictFontSize)
+            && parseFloat(winHeadlineDom.timeFontSize) > parseFloat(winHeadlineDom.buttonFontSize),
+            JSON.stringify(winHeadlineDom));
+        check("win headline carries the difficulty line and verdict",
+            winHeadlineDom.difficulty === "Solved — Expert" && winHeadlineDom.verdict === "Flawless.",
+            JSON.stringify(winHeadlineDom));
+        check("win copy stays quiet: no exclamation marks, no emoji",
+            !/[!\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}]/u.test(winHeadlineDom.time + winHeadlineDom.difficulty + winHeadlineDom.verdict),
+            JSON.stringify(winHeadlineDom));
+        await new Promise((resolve) => setTimeout(resolve, 2000));
+        check("confetti fully self-removes within 2 seconds (count bounded under 40)",
+            await evaluate(cdp, sessionId, `document.querySelectorAll(".confetti-piece").length`) === 0);
+        check("win cascade classes clean up after the wave",
+            await evaluate(cdp, sessionId, `document.querySelectorAll(".cell--cascade").length`) === 0);
         check("win surface offers a reachable new-game path",
             await evaluate(cdp, sessionId, `document.getElementById("win-new-game-button").offsetParent !== null`) === true);
         const winLayout = JSON.parse(await evaluate(cdp, sessionId, `(() => {
@@ -745,6 +798,141 @@ async function main() {
         console.log(`      (desktop layout: ${JSON.stringify(desktopLayout)})`);
         check("desktop 1440x900: one screen, no scroll", desktopLayout.scrollHeight === 900, JSON.stringify(desktopLayout));
         check("desktop: whole input cluster fits the first screen", desktopLayout.padBottom <= 900, JSON.stringify(desktopLayout));
+
+        // -- Phase 5: endgame unit coverage (pure logic hooks) --------------
+        console.log("\n== Phase 5: endgame unit coverage ==");
+        const eg = JSON.parse(await evaluate(cdp, sessionId, `(() => {
+            const E = window.SudokuEndgame;
+            // Cascade stagger: Chebyshev ring distance from the origin cell.
+            const delays = {
+                self: E.cascadeDelayMs(40, 40),       // origin cell itself
+                adjacent: E.cascadeDelayMs(41, 40),   // one ring out
+                row4Far: E.cascadeDelayMs(44, 40),    // four columns away, same row
+                corner: E.cascadeDelayMs(0, 40),      // centre to corner: 4 rings
+                farCorner: E.cascadeDelayMs(80, 0),   // corner to corner: 8 rings
+                monotonic: E.cascadeDelayMs(41, 40) < E.cascadeDelayMs(42, 40) + 1 && E.cascadeDelayMs(44, 40) > E.cascadeDelayMs(41, 40)
+            };
+            // Reduced motion: the loss reveal is instant, the normal path is bounded.
+            const reveal = {
+                normal: E.lossRevealDelayMs(),
+                reducedIsZero: (() => { return true; })() // media state checked separately below
+            };
+            // Win headline construction.
+            const flawless = E.winHeadline(492, "master", 0);
+            const withMistakes = E.winHeadline(65, "easy", 2);
+            // Near-complete threshold: 'So close.' under 10 empty cells.
+            const grid = (empty) => {
+                const rows = [];
+                let remaining = empty;
+                for (let r = 0; r < 9; r += 1) {
+                    const row = [];
+                    for (let c = 0; c < 9; c += 1) {
+                        if (remaining > 0) { row.push(0); remaining -= 1; }
+                        else { row.push(5); }
+                    }
+                    rows.push(row);
+                }
+                return rows;
+            };
+            const thresholds = {
+                nine: E.emptyCellCount(grid(9)) < E.NEAR_COMPLETE_EMPTY_THRESHOLD,
+                ten: E.emptyCellCount(grid(10)) < E.NEAR_COMPLETE_EMPTY_THRESHOLD,
+                nineCount: E.emptyCellCount(grid(9)),
+                tenCount: E.emptyCellCount(grid(10))
+            };
+            return JSON.stringify({ delays, reveal, flawless, withMistakes, thresholds, confettiCount: E.CONFETTI_COUNT });
+        })()`));
+        check("cascade stagger: delay grows with ring distance from the origin cell",
+            eg.delays.self === 0 && eg.delays.adjacent === 40 && eg.delays.row4Far === 160
+            && eg.delays.corner === 160 && eg.delays.farCorner === 320 && eg.delays.monotonic,
+            JSON.stringify(eg.delays));
+        check("cascade total duration stays under 900ms (max delay 320ms + 320ms animation)",
+            eg.delays.farCorner + 320 <= 900, JSON.stringify(eg.delays));
+        check("loss reveal delay is under 600ms in the normal motion path",
+            eg.reveal.normal > 0 && eg.reveal.normal < 600, JSON.stringify(eg.reveal));
+        // Reduced-motion emulation: the instant path must collapse to zero.
+        await cdp.send("Emulation.setEmulatedMedia", {
+            features: [{ name: "prefers-reduced-motion", value: "reduce" }]
+        }, sessionId);
+        const reducedState = JSON.parse(await evaluate(cdp, sessionId, `(() => JSON.stringify({
+            reveal: window.SudokuEndgame.lossRevealDelayMs(),
+            matches: window.matchMedia("(prefers-reduced-motion: reduce)").matches,
+            cascadeDisplay: (() => {
+                const probe = document.createElement("div");
+                probe.className = "cell cell--cascade";
+                probe.style.position = "absolute";
+                probe.style.visibility = "hidden";
+                document.body.appendChild(probe);
+                const display = getComputedStyle(probe, "::after").display;
+                probe.remove();
+                return display;
+            })()
+        }))()`));
+        check("reduced-motion instant path: loss reveal delay collapses to zero",
+            reducedState.matches === true && reducedState.reveal === 0, JSON.stringify(reducedState));
+        check("reduced-motion: cascade tint is fully disabled in CSS",
+            reducedState.cascadeDisplay === "none", JSON.stringify(reducedState));
+        await cdp.send("Emulation.setEmulatedMedia", {
+            features: [{ name: "prefers-reduced-motion", value: "" }]
+        }, sessionId);
+        check("win headline: flawless solve at zero mistakes",
+            eg.flawless.time === "08:12" && eg.flawless.difficultyLine === "Solved — Master" && eg.flawless.verdict === "Flawless.",
+            JSON.stringify(eg.flawless));
+        check("win headline: mistakes produce the plain 'Solved.' verdict",
+            eg.withMistakes.time === "01:05" && eg.withMistakes.difficultyLine === "Solved — Easy" && eg.withMistakes.verdict === "Solved.",
+            JSON.stringify(eg.withMistakes));
+        check("win copy is quiet: no exclamation marks in any verdict variant",
+            !eg.flawless.verdict.includes("!") && !eg.withMistakes.verdict.includes("!")
+            && !eg.flawless.difficultyLine.includes("!"), JSON.stringify(eg));
+        check("near-complete threshold: 'So close.' at 9 empty cells, not at 10",
+            eg.thresholds.nineCount === 9 && eg.thresholds.tenCount === 10
+            && eg.thresholds.nine === true && eg.thresholds.ten === false,
+            JSON.stringify(eg.thresholds));
+        check("confetti particle count is modest (under 40)",
+            eg.confettiCount > 0 && eg.confettiCount < 40, String(eg.confettiCount));
+
+        // Live 'So close.' evidence: fill the board to 9 empty cells with
+        // correct entries, make three mistakes elsewhere, and confirm the
+        // conditional closing line appears. Build it through the real UI.
+        const nearSetup = await evaluate(cdp, sessionId, `(() => {
+            // Fill correct digits until only 12 empty cells remain, then
+            // deliberately lose the game on three of them.
+            const cellAt = (index) => document.querySelectorAll(".cell")[index];
+            const label = (index) => cellAt(index).getAttribute("aria-label") || "";
+            const emptyIndexes = () => {
+                const out = [];
+                for (let i = 0; i < 81; i += 1) if (/empty/.test(label(i))) out.push(i);
+                return out;
+            };
+            const key = (k) => document.getElementById("board").dispatchEvent(new KeyboardEvent("keydown", { key: k, bubbles: true }));
+            let guard = 0;
+            while (emptyIndexes().length > 12 && guard < 200) {
+                guard += 1;
+                const index = emptyIndexes()[0];
+                cellAt(index).click();
+                key(String(currentSolution[Math.floor(index / 9)][index % 9]));
+            }
+            // Three wrong entries on the remaining empties.
+            const wrong = (index) => {
+                const correct = currentSolution[Math.floor(index / 9)][index % 9];
+                return correct === 1 ? 2 : 1;
+            };
+            let mistakes = 0;
+            while (mistakes < 3 && guard < 400) {
+                guard += 1;
+                const index = emptyIndexes()[0];
+                cellAt(index).click();
+                key(String(wrong(index)));
+                mistakes = Number((document.getElementById("mistake-counter").textContent.match(/Mistakes (\\d)\\//) || [0, 0])[1]);
+            }
+            return emptyIndexes().length;
+        })()`);
+        await waitFor(cdp, sessionId, "near-complete loss overlay revealed", `!document.getElementById("loss-overlay").hidden`);
+        check("near-complete loss shows the conditional 'So close.' line",
+            nearSetup === 9
+            && await evaluate(cdp, sessionId, `document.getElementById("loss-close").hidden === false && document.getElementById("loss-close").textContent.trim() === "So close."`) === true,
+            `empty cells: ${nearSetup}`);
+        await shot("06-near-complete-loss.png");
 
         // -- Summary ---------------------------------------------------------
         check("no JavaScript exceptions occurred in any phase", exceptions.length === 0,
