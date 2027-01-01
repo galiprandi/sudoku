@@ -499,7 +499,18 @@ h1 {
    layout from initial load in every state, so board geometry never moves. */
 .play-controls {
     display: grid;
-    grid-template-columns: repeat(6, 1fr);
+    grid-template-columns: repeat(4, 1fr);
+    gap: var(--space-2);
+    width: 100%;
+    margin: 0 0 var(--space-2);
+}
+
+/* Undo/redo row: two quiet outline buttons directly under the main
+   control row, same button tokens, always in the layout from initial
+   load so geometry never moves. */
+.history-controls {
+    display: grid;
+    grid-template-columns: repeat(2, 1fr);
     gap: var(--space-2);
     width: 100%;
     margin: 0 0 var(--space-2);
@@ -872,6 +883,39 @@ noscript {
     display: block;
     padding: var(--space-4);
     text-align: center;
+}
+
+/* Viewports up to 900px tall (compact phones through small desktop
+   windows): the undo/redo row costs vertical space, so the input cluster
+   and the reserved lines yield it back — slightly tighter pad digits
+   (still ≥44px touch targets), narrower pad gaps, leaner reserved lines.
+   These are static layout values, never state-driven, so the stable
+   geometry contract is untouched; taller viewports keep the original
+   generous rhythm. */
+@media (max-height: 900px) {
+    .pad-button,
+    .notes-toggle {
+        min-height: 44px;
+    }
+
+    .number-pad {
+        gap: 6px;
+    }
+
+    .status-message {
+        min-height: 1.3em;
+        margin: var(--space-1) 0;
+    }
+
+    .play-controls,
+    .history-controls {
+        margin-bottom: var(--space-1);
+    }
+
+    .play-share-status {
+        min-height: 1em;
+        margin-bottom: 0;
+    }
 }
 
 /* Short viewports (compact phones, small browser windows): tighten the
