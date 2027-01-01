@@ -499,7 +499,7 @@ h1 {
    layout from initial load in every state, so board geometry never moves. */
 .play-controls {
     display: grid;
-    grid-template-columns: repeat(4, 1fr);
+    grid-template-columns: repeat(6, 1fr);
     gap: var(--space-2);
     width: 100%;
     margin: 0 0 var(--space-2);
@@ -527,6 +527,15 @@ h1 {
 .control-button--active {
     color: var(--accent-deep);
     background: var(--accent-tint);
+}
+
+/* Undo/redo at a stack boundary (or in an end state): quiet muted disabled
+   look, same slot and geometry — controls never move. */
+.control-button:disabled {
+    color: var(--ink-muted);
+    border-color: var(--line);
+    cursor: default;
+    opacity: 0.6;
 }
 
 /* Mid-game share status: reserved-height quiet line under the control
