@@ -211,6 +211,8 @@ Flat by contract: zero shadows, zero glows. Depth is expressed only by tonal sep
 
 **Difficulty picker** — a centered card opened only from an endgame surface's New game action: `role="dialog"` + `aria-labelledby`, title "New game", five 44px options (Easy/Medium/Hard/Expert/Master) with `aria-current` on the remembered difficulty, Cancel. Escape and outside-click dismiss and return focus to the triggering surface. First-time players default to Medium; the difficulty chosen for a new game is remembered in `localStorage` (`sudoku.difficulty`) and preselected the next time — storage failures (private mode, disabled storage, corrupted values) degrade silently to Medium.
 
+**Game-state persistence** — the in-progress game is silently and continuously persisted so a page reload, browser refresh, or accidental tab close never loses it. The whole game lives under one `localStorage` key, `sudoku.game`: a single JSON object carrying a schema version, the puzzle and solution grids, the user values grid, the candidates as sorted digit arrays per cell, the mistake count, the elapsed seconds, and the difficulty. Writes are debounced into one writer that fires on every state mutation (digit placed, note toggled, mistake counted, restart, new game), with the timer piggybacking at most once per 5 seconds. On load, before the first render, a save is restored only if it validates completely: matching schema version, 9×9 grids, user values consistent with the puzzle givens, a known difficulty — anything invalid, missing, or corrupted is silently discarded and the fresh-game behavior takes over. End states never restore: solving clears the key outright, and a lost game (mistake count at the limit) fails validation, so a reload always lands in live play, never in an outcome. A restart or new game overwrites the save the moment it exists. Persistence is invisible by design: there is no UI for it, no messaging about it, and every storage failure (private mode, quota, disabled storage) degrades silently — the game simply continues in memory exactly as before.
+
 **Status band** — wordmark left; passive difficulty word, "Mistakes n/3" (turns error-red with "— one left" at 2/3) and tabular-nums timer right; `aria-live` message line under the board reserves its height and carries only the subdued win notice (the loss outcome lives in the overlay).
 
 ## Do's and Don'ts
@@ -233,6 +235,6 @@ Flat by contract: zero shadows, zero glows. Depth is expressed only by tonal sep
 - **Don't** add external fonts, images, or network-loaded assets.
 - **Don't** reintroduce help, rules or onboarding content in any form.
 - **Don't** put instructional text above the board.
-- **Don't** introduce dark mode, game-state persistence, undo/redo, auto-notes, hints, or statistics (the remembered difficulty preference is the one deliberate exception).
+- **Don't** introduce dark mode, undo/redo, auto-notes, hints, or statistics. (Game-state persistence is now deliberate: the silent single-key `sudoku.game` save described above — invisible, validation-gated, never an end state — together with the remembered difficulty preference.)
 - **Don't** let any state change move the board or the number pad.
 - **Don't** use overlays for anything but the loss endgame (and the picker it opens); wins stay inline and subdued.

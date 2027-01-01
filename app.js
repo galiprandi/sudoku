@@ -1,6 +1,143 @@
 "use strict";
 
+// ---- Game-state persistence ----------------------------------------------
+// This block is deliberately self-contained and pure: it is extracted and
+// unit-tested by test-offline.js with a mocked window.localStorage. Nothing
+// in it may reference the DOM or mutable game state; the wiring below adapts
+// it to the live game. Storage is a convenience, never a dependency: every
+// failure (private mode, quota, disabled storage) degrades silently and the
+// game simply continues in memory.
 const MISTAKE_LIMIT = 3;
+const GAME_STORAGE_KEY = "sudoku.game";
+const GAME_SCHEMA_VERSION = 1;
+
+const DIFFICULTY_DISPLAY_NAMES = {
+    easy: "Easy",
+    medium: "Medium",
+    hard: "Hard",
+    expert: "Expert",
+    master: "Master"
+};
+
+function isValidGrid(grid) {
+    return Array.isArray(grid) && grid.length === 9 && grid.every((row) =>
+        Array.isArray(row) && row.length === 9
+        && row.every((value) => Number.isInteger(value) && value >= 0 && value <= 9));
+}
+
+function gridsMatch(first, second) {
+    for (let row = 0; row < 9; row += 1) {
+        for (let column = 0; column < 9; column += 1) {
+            if (first[row][column] !== second[row][column]) {
+                return false;
+            }
+        }
+    }
+    return true;
+}
+
+// Structural validation of a restored save. Anything invalid, missing, or
+// inconsistent is silently discarded by readSavedGame, falling through to
+// the fresh-game behavior. A solved board or a lost game never restores:
+// both are end states, and a reload must land in play, not in an outcome.
+function isValidSavedGame(saved) {
+    if (!saved || typeof saved !== "object" || Array.isArray(saved)) {
+        return false;
+    }
+    if (saved.version !== GAME_SCHEMA_VERSION) {
+        return false;
+    }
+    if (!DIFFICULTY_DISPLAY_NAMES[saved.difficulty]) {
+        return false;
+    }
+    if (!isValidGrid(saved.puzzle) || !isValidGrid(saved.solution) || !isValidGrid(saved.values)) {
+        return false;
+    }
+    if (!Array.isArray(saved.candidates) || saved.candidates.length !== 81) {
+        return false;
+    }
+    for (const cellCandidates of saved.candidates) {
+        if (!Array.isArray(cellCandidates)
+            || !cellCandidates.every((digit) => Number.isInteger(digit) && digit >= 1 && digit <= 9)) {
+            return false;
+        }
+    }
+    if (!Number.isInteger(saved.mistakeCount) || saved.mistakeCount < 0 || saved.mistakeCount >= MISTAKE_LIMIT) {
+        // A mistake count at the limit is a lost game: restore fresh instead.
+        return false;
+    }
+    if (typeof saved.elapsedSeconds !== "number"
+        || !Number.isFinite(saved.elapsedSeconds) || saved.elapsedSeconds < 0) {
+        return false;
+    }
+    // Givens consistency: user values must reproduce every puzzle given.
+    for (let row = 0; row < 9; row += 1) {
+        for (let column = 0; column < 9; column += 1) {
+            if (saved.puzzle[row][column] !== 0 && saved.values[row][column] !== saved.puzzle[row][column]) {
+                return false;
+            }
+        }
+    }
+    // A solved board never restores.
+    if (gridsMatch(saved.values, saved.solution)) {
+        return false;
+    }
+    return true;
+}
+
+function snapshotGameState(state) {
+    return {
+        version: GAME_SCHEMA_VERSION,
+        puzzle: state.puzzle.map((row) => row.slice()),
+        solution: state.solution.map((row) => row.slice()),
+        values: state.values.map((row) => row.slice()),
+        candidates: state.candidates.map((cellCandidates) => [...cellCandidates].sort((a, b) => a - b)),
+        mistakeCount: state.mistakeCount,
+        elapsedSeconds: state.elapsedSeconds,
+        difficulty: state.difficulty
+    };
+}
+
+function writeSavedGame(storage, snapshot) {
+    if (!storage) {
+        return;
+    }
+    try {
+        storage.setItem(GAME_STORAGE_KEY, JSON.stringify(snapshot));
+    } catch (error) {
+        // Unavailable, blocked, or full storage: the game continues in memory.
+    }
+}
+
+function readSavedGame(storage) {
+    if (!storage) {
+        return null;
+    }
+    try {
+        const raw = storage.getItem(GAME_STORAGE_KEY);
+        if (!raw) {
+            return null;
+        }
+        const parsed = JSON.parse(raw);
+        return isValidSavedGame(parsed) ? parsed : null;
+    } catch (error) {
+        // Unavailable storage or corrupted JSON: silently fall through to a
+        // fresh game.
+        return null;
+    }
+}
+
+function clearSavedGame(storage) {
+    if (!storage) {
+        return;
+    }
+    try {
+        storage.removeItem(GAME_STORAGE_KEY);
+    } catch (error) {
+        // Silent degradation: nothing depends on the clear succeeding.
+    }
+}
+// ---- End of game-state persistence ----------------------------------------
 
 const boardElement = document.getElementById("board");
 const messageElement = document.getElementById("message");
@@ -23,14 +160,6 @@ const winNewGameButton = document.getElementById("win-new-game-button");
 const winShareResultButton = document.getElementById("win-share-result");
 const winShareAppButton = document.getElementById("win-share-app");
 const winShareStatusElement = document.getElementById("win-share-status");
-
-const DIFFICULTY_DISPLAY_NAMES = {
-    easy: "Easy",
-    medium: "Medium",
-    hard: "Hard",
-    expert: "Expert",
-    master: "Master"
-};
 
 // First-time players start at Medium; the difficulty chosen for a new game
 // is remembered so the next picker opens with it preselected.
@@ -89,6 +218,54 @@ let wasSolved = false;
 // surfaces — there is no configuration chrome during play).
 let difficultyPickerTrigger = null;
 
+// Accessing window.localStorage itself can throw (disabled storage); this
+// helper degrades that to "no persistence" once per session.
+function gameStorage() {
+    try {
+        return window.localStorage;
+    } catch (error) {
+        return null;
+    }
+}
+
+// One debounced writer for every state mutation: rapid bursts (typing,
+// note-toggling) collapse into at most one localStorage write, and the
+// timer tick piggybacks on the same clock so elapsed time is persisted at
+// most once per 5 seconds. All storage failures inside writeSavedGame are
+// silent by design.
+const SAVE_DEBOUNCE_MS = 200;
+const SAVE_TIMER_INTERVAL_MS = 5000;
+let saveDebounceId = null;
+let lastSaveAt = 0;
+
+function performSave() {
+    saveDebounceId = null;
+    lastSaveAt = Date.now();
+    // A solved board never persists: a debounced write already in flight
+    // when the final digit lands must not re-create the save that render()
+    // just cleared.
+    if (isSolved()) {
+        clearSavedGame(gameStorage());
+        return;
+    }
+    writeSavedGame(gameStorage(), snapshotGameState({
+        puzzle: currentPuzzle,
+        solution: currentSolution,
+        values: entries,
+        candidates,
+        mistakeCount,
+        elapsedSeconds,
+        difficulty: currentDifficulty
+    }));
+}
+
+function scheduleSave() {
+    if (saveDebounceId !== null) {
+        return;
+    }
+    saveDebounceId = setTimeout(performSave, SAVE_DEBOUNCE_MS);
+}
+
 function formatElapsedTime(totalSeconds) {
     const minutes = Math.floor(totalSeconds / 60);
     const seconds = totalSeconds % 60;
@@ -100,6 +277,11 @@ function updateTimerDisplay() {
         elapsedSeconds = Math.floor((Date.now() - timerStartedAt) / 1000);
     }
     timerElement.textContent = formatElapsedTime(elapsedSeconds);
+    // The clock's own mutations are too frequent to persist one-to-one:
+    // save elapsed time at most once per 5 seconds.
+    if (timerStartedAt !== null && Date.now() - lastSaveAt >= SAVE_TIMER_INTERVAL_MS) {
+        performSave();
+    }
 }
 
 function startTimer() {
@@ -108,8 +290,9 @@ function startTimer() {
     }
 
     timerHasStarted = true;
-    timerStartedAt = Date.now();
-    elapsedSeconds = 0;
+    // Offset by any already-elapsed seconds so a restored game resumes its
+    // clock instead of restarting it (zero for a fresh game).
+    timerStartedAt = Date.now() - elapsedSeconds * 1000;
     updateTimerDisplay();
     timerIntervalId = setInterval(updateTimerDisplay, 1000);
 }
@@ -175,6 +358,7 @@ function toggleCandidate(index, digit) {
     } else {
         cellCandidates.add(digit);
     }
+    scheduleSave();
 }
 
 function clearCandidates(index) {
@@ -368,6 +552,14 @@ function render() {
     lossOverlay.hidden = !gameLost;
     winSurface.hidden = !(solved && !gameLost);
 
+    // A solved board never restores: the save is cleared exactly once when
+    // the solved state is entered (re-clearing on every render is harmless
+    // but wasteful). A lost game needs no action here: its saved mistake
+    // count is at the limit, which the restore validation already discards.
+    if (solved && !gameLost && !wasSolved) {
+        clearSavedGame(gameStorage());
+    }
+
     // On entering an end state, focus moves to the one recovery or next
     // action instead of being dropped when the cells disable (F2).
     if (gameLost && !wasGameLost) {
@@ -406,6 +598,7 @@ function enterDigit(digit) {
         clearPeerCandidates(selectedIndex, digit);
     }
 
+    scheduleSave();
     render();
 }
 
@@ -418,6 +611,7 @@ function clearEntry() {
     const column = selectedIndex % 9;
     entries[row][column] = 0;
     clearCandidates(selectedIndex);
+    scheduleSave();
     render();
 }
 
@@ -537,6 +731,10 @@ function focusFirstEmptyCell() {
 
 function restartGame() {
     resetGameState();
+    // The restart overwrites the save: the stored state is now this same
+    // puzzle in its pristine starting position, so a reload resumes the
+    // restarted game rather than the abandoned attempt.
+    scheduleSave();
     render();
     focusFirstEmptyCell();
 }
@@ -547,6 +745,9 @@ function applyGeneratedGame(generated) {
     currentDifficulty = generated.difficulty;
     difficultyLabel.textContent = DIFFICULTY_DISPLAY_NAMES[currentDifficulty] || currentDifficulty;
     resetGameState();
+    // A new game overwrites whatever was saved before: the old in-progress
+    // puzzle is deliberately abandoned the moment the new one exists.
+    scheduleSave();
     render();
 }
 
@@ -766,7 +967,39 @@ document.addEventListener("click", (event) => {
 });
 boardElement.addEventListener("keydown", handleKeydown);
 
-// First load: a brand-new visitor lands directly in a Medium game; a
-// returning visitor lands in their remembered difficulty. No controls exist
-// during play — configuration lives in the end-of-game new-game flow.
-startNewGame(readStoredDifficulty());
+// Restore a saved in-progress game into the live state. Everything here is
+// already validated by readSavedGame; what cannot be validated (a lost game,
+// a solved board) never reaches this function because it is either never
+// written or filtered out there.
+function restoreGameState(saved) {
+    currentPuzzle = saved.puzzle.map((row) => row.slice());
+    currentSolution = saved.solution.map((row) => row.slice());
+    currentDifficulty = saved.difficulty;
+    difficultyLabel.textContent = DIFFICULTY_DISPLAY_NAMES[currentDifficulty] || currentDifficulty;
+    for (let row = 0; row < 9; row += 1) {
+        entries[row] = saved.values[row].slice();
+    }
+    for (let index = 0; index < 81; index += 1) {
+        candidates[index] = new Set(saved.candidates[index]);
+    }
+    mistakeCount = saved.mistakeCount;
+    elapsedSeconds = Math.floor(saved.elapsedSeconds);
+    gameLost = false;
+    notesMode = false;
+    boardLocked = false;
+    updateTimerDisplay();
+    render();
+}
+
+// First load: restore the in-progress game when a valid save exists — a
+// reload, refresh, or accidental tab close never loses it. Otherwise a
+// brand-new visitor lands directly in a Medium game and a returning visitor
+// lands in their remembered difficulty. No controls exist during play —
+// configuration lives in the end-of-game new-game flow. Any invalid or
+// missing save is silently discarded and falls through to the fresh game.
+const restoredGame = readSavedGame(gameStorage());
+if (restoredGame) {
+    restoreGameState(restoredGame);
+} else {
+    startNewGame(readStoredDifficulty());
+}
