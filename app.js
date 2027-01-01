@@ -100,8 +100,11 @@ let difficultyPickerTrigger = null;
 let gamePaused = false;
 
 function formatElapsedTime(totalSeconds) {
-    const minutes = Math.floor(totalSeconds / 60);
-    const seconds = totalSeconds % 60;
+    // Elapsed time is tracked as a fractional float (sub-second accrual);
+    // floor to whole seconds so display and share texts show integer mm:ss.
+    const wholeSeconds = Math.floor(totalSeconds);
+    const minutes = Math.floor(wholeSeconds / 60);
+    const seconds = wholeSeconds % 60;
     return `${String(minutes).padStart(2, "0")}:${String(seconds).padStart(2, "0")}`;
 }
 
