@@ -549,7 +549,7 @@ function sampleGameState() {
     const candidates = Array.from({ length: 81 }, () => new Set());
     candidates[1] = new Set([2, 3, 7]);
     candidates[4] = new Set([9]);
-    return { puzzle, solution, values, candidates, mistakeCount: 1, elapsedSeconds: 95, difficulty: "hard" };
+    return { puzzle, solution, values, candidates, mistakeCount: 1, mistakePolicy: "classic", elapsedSeconds: 95, difficulty: "hard" };
 }
 
 function runPersistenceUnitTests() {
@@ -685,12 +685,16 @@ function loadStatsModule() {
     const persistenceEnd = source.indexOf("// ---- End of game-state persistence");
     const statsStart = source.indexOf("// ---- Personal statistics");
     const statsEnd = source.indexOf("// ---- End of personal statistics");
-    if (persistenceStart === -1 || persistenceEnd === -1 || statsStart === -1 || statsEnd === -1) {
-        throw new Error("statistics block markers not found in app.js");
+    const policyStart = source.indexOf("// ---- Mistake policy");
+    const policyEnd = source.indexOf("// ---- End of mistake policy");
+    if (persistenceStart === -1 || persistenceEnd === -1 || statsStart === -1 || statsEnd === -1
+        || policyStart === -1 || policyEnd === -1) {
+        throw new Error("statistics or mistake-policy block markers not found in app.js");
     }
     const persistenceBlock = source.slice(persistenceStart, persistenceEnd);
+    const policyBlock = source.slice(policyStart, policyEnd);
     const statsBlock = source.slice(statsStart, statsEnd);
-    return new Function(`${persistenceBlock}\n${statsBlock}
+    return new Function(`${persistenceBlock}\n${policyBlock}\n${statsBlock}
         return { STATS_STORAGE_KEY, emptyStats, emptyStatsEntry, readStats, writeStats, clearStats, recordGameEnd };`)();
 }
 
@@ -863,6 +867,256 @@ function runStatsUnitTests() {
     }
 }
 
+// ---- Mistake-policy unit tests ----------------------------------------------
+// The mistake-policy block in app.js is a deliberately self-contained pure
+// module (between the "Mistake policy" markers). It is extracted here with
+// the persistence block it depends on (MISTAKE_LIMIT) and exercised against
+// a mock of window.localStorage — no browser needed — covering all three
+// modes: mistake counting, game-over behavior, free-mode absence of checks,
+// settings persistence, and the statistics rules.
+
+function loadMistakePolicyModule() {
+    const source = fs.readFileSync(path.join(ROOT, "app.js"), "utf8");
+    const persistenceStart = source.indexOf("// ---- Game-state persistence");
+    const persistenceEnd = source.indexOf("// ---- End of game-state persistence");
+    const policyStart = source.indexOf("// ---- Mistake policy");
+    const policyEnd = source.indexOf("// ---- End of mistake policy");
+    const statsStart = source.indexOf("// ---- Personal statistics");
+    const statsEnd = source.indexOf("// ---- End of personal statistics");
+    if (persistenceStart === -1 || persistenceEnd === -1 || policyStart === -1 || policyEnd === -1
+        || statsStart === -1 || statsEnd === -1) {
+        throw new Error("mistake-policy block markers not found in app.js");
+    }
+    const persistenceBlock = source.slice(persistenceStart, persistenceEnd);
+    const policyBlock = source.slice(policyStart, policyEnd);
+    const statsBlock = source.slice(statsStart, statsEnd);
+    return new Function(`${persistenceBlock}\n${policyBlock}\n${statsBlock}
+        return { MISTAKE_POLICY_STORAGE_KEY, MISTAKE_POLICIES, DEFAULT_MISTAKE_POLICY,
+            isValidMistakePolicy, readStoredMistakePolicy, persistMistakePolicy,
+            mistakePolicyChecksCorrectness, mistakePolicyCanLose, mistakePolicyShareSuffix,
+            mistakePolicyCountsForBestTime, mistakeEntryOutcome,
+            emptyStats, readStats, writeStats, recordGameEnd };`)();
+}
+
+function runMistakePolicyUnitTests() {
+    console.log("\n== Mistake-policy unit tests (mock localStorage, no browser) ==");
+    const policy = loadMistakePolicyModule();
+    const {
+        MISTAKE_POLICY_STORAGE_KEY, MISTAKE_POLICIES, DEFAULT_MISTAKE_POLICY,
+        isValidMistakePolicy, readStoredMistakePolicy, persistMistakePolicy,
+        mistakePolicyChecksCorrectness, mistakePolicyCanLose, mistakePolicyShareSuffix,
+        mistakePolicyCountsForBestTime, mistakeEntryOutcome,
+        readStats, writeStats, recordGameEnd
+    } = policy;
+
+    // -- Shape and defaults ------------------------------------------------
+    check("policy unit: the three documented modes exist in order",
+        JSON.stringify(MISTAKE_POLICIES) === JSON.stringify(["classic", "counter", "free"]));
+    check("policy unit: classic is the default",
+        DEFAULT_MISTAKE_POLICY === "classic");
+    check("policy unit: the documented key is sudoku.mistakePolicy",
+        MISTAKE_POLICY_STORAGE_KEY === "sudoku.mistakePolicy");
+    check("policy unit: validation accepts exactly the three modes",
+        isValidMistakePolicy("classic") && isValidMistakePolicy("counter") && isValidMistakePolicy("free")
+        && !isValidMistakePolicy("") && !isValidMistakePolicy("hardcore") && !isValidMistakePolicy(null));
+
+    // -- Correctness checking per mode --------------------------------------
+    check("policy unit: correctness checking is live in classic and counter, absent in free",
+        mistakePolicyChecksCorrectness("classic") === true
+        && mistakePolicyChecksCorrectness("counter") === true
+        && mistakePolicyChecksCorrectness("free") === false);
+
+    // -- Game-over behavior per mode ------------------------------------------
+    check("policy unit: only classic can lose a game to mistakes",
+        mistakePolicyCanLose("classic") === true
+        && mistakePolicyCanLose("counter") === false
+        && mistakePolicyCanLose("free") === false);
+
+    // -- Mistake counting: classic ---------------------------------------------
+    {
+        let count = 0;
+        let lost = false;
+        for (let strike = 1; strike <= 3; strike += 1) {
+            const outcome = mistakeEntryOutcome("classic", count, false);
+            count = outcome.mistakeCount;
+            lost = outcome.gameLost;
+            if (strike < 3 && lost) {
+                break;
+            }
+        }
+        check("policy unit: classic counts mistakes and loses exactly at the third",
+            count === 3 && lost === true);
+        const secondStrike = mistakeEntryOutcome("classic", 1, false);
+        check("policy unit: classic does not lose before the limit",
+            secondStrike.mistakeCount === 2 && secondStrike.gameLost === false);
+        const correctEntry = mistakeEntryOutcome("classic", 2, true);
+        check("policy unit: a correct entry never counts as a mistake",
+            correctEntry.mistakeCount === 2 && correctEntry.gameLost === false);
+    }
+
+    // -- Mistake counting: counter mode never loses ------------------------------
+    {
+        let count = 0;
+        let lost = false;
+        for (let strike = 0; strike < 12; strike += 1) {
+            const outcome = mistakeEntryOutcome("counter", count, false);
+            count = outcome.mistakeCount;
+            lost = lost || outcome.gameLost;
+        }
+        check("policy unit: counter mode counts mistakes without any ceiling or loss",
+            count === 12 && lost === false);
+    }
+
+    // -- Free mode: no checking at all --------------------------------------------
+    {
+        let count = 0;
+        let lost = false;
+        for (let strike = 0; strike < 5; strike += 1) {
+            const outcome = mistakeEntryOutcome("free", count, false);
+            count = outcome.mistakeCount;
+            lost = lost || outcome.gameLost;
+        }
+        check("policy unit: free mode never increments the mistake count and never loses",
+            count === 0 && lost === false);
+        const correctFree = mistakeEntryOutcome("free", 0, true);
+        check("policy unit: free mode treats correct and incorrect entries identically (no checking)",
+            correctFree.mistakeCount === 0 && correctFree.gameLost === false);
+    }
+
+    // -- Settings persistence ----------------------------------------------------
+    {
+        const storage = mockStorage();
+        check("policy unit: unset storage yields the classic default",
+            readStoredMistakePolicy(storage) === "classic");
+        persistMistakePolicy(storage, "free");
+        check("policy unit: a persisted mode round-trips through storage",
+            readStoredMistakePolicy(storage) === "free"
+            && storage.data.get(MISTAKE_POLICY_STORAGE_KEY) === "free");
+        persistMistakePolicy(storage, "counter");
+        check("policy unit: a mode change overwrites the stored preference",
+            readStoredMistakePolicy(storage) === "counter");
+        storage.setItem(MISTAKE_POLICY_STORAGE_KEY, "nonsense");
+        check("policy unit: a corrupted stored mode degrades silently to classic",
+            readStoredMistakePolicy(storage) === "classic");
+        const blocked = mockStorage({ throwOnRead: true });
+        let readThrew = false;
+        let result = "unset";
+        try {
+            result = readStoredMistakePolicy(blocked);
+        } catch (error) {
+            readThrew = true;
+        }
+        check("policy unit: blocked storage reads degrade silently to classic",
+            readThrew === false && result === "classic");
+        const blockedWrite = mockStorage({ throwOnWrite: true });
+        let writeThrew = false;
+        try {
+            persistMistakePolicy(blockedWrite, "free");
+        } catch (error) {
+            writeThrew = true;
+        }
+        check("policy unit: blocked storage writes degrade silently",
+            writeThrew === false && blockedWrite.data.has(MISTAKE_POLICY_STORAGE_KEY) === false);
+        check("policy unit: absent storage degrades silently to classic",
+            readStoredMistakePolicy(null) === "classic" && readStoredMistakePolicy(undefined) === "classic");
+        let nullWriteThrew = false;
+        try {
+            persistMistakePolicy(null, "free");
+            persistMistakePolicy(mockStorage(), "not-a-mode");
+        } catch (error) {
+            nullWriteThrew = true;
+        }
+        check("policy unit: absent storage and invalid modes never write or throw",
+            nullWriteThrew === false);
+    }
+
+    // -- Share suffix --------------------------------------------------------------
+    check("policy unit: classic carries no share suffix",
+        mistakePolicyShareSuffix("classic") === "");
+    check("policy unit: free mode carries the documented '— free play' suffix",
+        mistakePolicyShareSuffix("free") === " — free play");
+    check("policy unit: counter mode carries its own non-classic suffix",
+        typeof mistakePolicyShareSuffix("counter") === "string"
+        && mistakePolicyShareSuffix("counter").length > 0
+        && mistakePolicyShareSuffix("counter") !== mistakePolicyShareSuffix("free"));
+
+    // -- Statistics rules ----------------------------------------------------------
+    check("policy unit: only classic games count for best times",
+        mistakePolicyCountsForBestTime("classic") === true
+        && mistakePolicyCountsForBestTime("counter") === false
+        && mistakePolicyCountsForBestTime("free") === false);
+    {
+        const storage = mockStorage();
+        // A counter-mode solve in a slow time after a fast classic solve:
+        // solved count rises, best time untouched.
+        writeStats(storage, recordGameEnd(readStats(storage), "hard", "solved", 300, "classic"));
+        writeStats(storage, recordGameEnd(readStats(storage), "hard", "solved", 900, "counter"));
+        let stats = readStats(storage);
+        check("policy unit: a counter-mode solve counts as solved but never affects the best time",
+            stats.hard.solved === 2 && stats.hard.bestSeconds === 300 && stats.hard.started === 2,
+            JSON.stringify(stats.hard));
+        // Even as the very first solve, a free-mode game leaves best null.
+        writeStats(storage, recordGameEnd(readStats(storage), "easy", "solved", 120, "free"));
+        stats = readStats(storage);
+        check("policy unit: a free-mode first solve counts as solved with best time untouched (null)",
+            stats.easy.solved === 1 && stats.easy.bestSeconds === null && stats.easy.streak === 1,
+            JSON.stringify(stats.easy));
+        // A fast counter-mode solve never lowers a best time either.
+        writeStats(storage, recordGameEnd(readStats(storage), "hard", "solved", 100, "counter"));
+        stats = readStats(storage);
+        check("policy unit: even a faster counter-mode solve never improves the best time",
+            stats.hard.bestSeconds === 300 && stats.hard.solved === 3,
+            JSON.stringify(stats.hard));
+        // Without the policy argument the behavior is the classic default.
+        writeStats(storage, recordGameEnd(readStats(storage), "medium", "solved", 200));
+        stats = readStats(storage);
+        check("policy unit: omitting the policy argument defaults to classic best-time behavior",
+            stats.medium.bestSeconds === 200);
+    }
+
+    // -- Save validation per mode --------------------------------------------------
+    {
+        const persistence = loadPersistenceModule();
+        const { snapshotGameState, writeSavedGame, readSavedGame } = persistence;
+        const state = sampleGameState();
+        // Classic game at the mistake limit is a lost game: never restores.
+        state.mistakeCount = 3;
+        state.mistakePolicy = "classic";
+        const classicLost = mockStorage();
+        writeSavedGame(classicLost, snapshotGameState(state));
+        check("policy unit: a classic game at the mistake limit never restores",
+            readSavedGame(classicLost) === null);
+        // Counter mode at the same count is not a lost game: it restores.
+        state.mistakePolicy = "counter";
+        const counterHigh = mockStorage();
+        writeSavedGame(counterHigh, snapshotGameState(state));
+        check("policy unit: a counter-mode game restores at any mistake count",
+            readSavedGame(counterHigh) !== null && readSavedGame(counterHigh).mistakeCount === 3);
+        // Free mode likewise.
+        state.mistakePolicy = "free";
+        const freeHigh = mockStorage();
+        writeSavedGame(freeHigh, snapshotGameState(state));
+        check("policy unit: a free-mode game restores at any mistake count",
+            readSavedGame(freeHigh) !== null);
+        // The policy round-trips through the save.
+        check("policy unit: the saved policy round-trips through restore",
+            readSavedGame(freeHigh).mistakePolicy === "free");
+        // A missing or unknown policy invalidates the save (v1 discards).
+        const noPolicy = mockStorage();
+        const tampered = snapshotGameState(state);
+        delete tampered.mistakePolicy;
+        writeSavedGame(noPolicy, tampered);
+        check("policy unit: a save without a policy (v1 format) is discarded",
+            readSavedGame(noPolicy) === null);
+        const badPolicy = mockStorage();
+        const tamperedBad = snapshotGameState(state);
+        tamperedBad.mistakePolicy = "impossible";
+        writeSavedGame(badPolicy, tamperedBad);
+        check("policy unit: an unknown saved policy is discarded",
+            readSavedGame(badPolicy) === null);
+    }
+}
+
 // ---- Main ------------------------------------------------------------------
 
 async function main() {
@@ -874,6 +1128,8 @@ async function main() {
     runPersistenceUnitTests();
 
     runStatsUnitTests();
+
+    runMistakePolicyUnitTests();
     fs.mkdirSync(SHOT_DIR, { recursive: true });
     const chromiumBinary = process.argv.includes("--chromium")
         ? process.argv[process.argv.indexOf("--chromium") + 1]
@@ -948,7 +1204,7 @@ async function main() {
                 const raw = window.localStorage.getItem("sudoku.game");
                 if (!raw) return false;
                 const parsed = JSON.parse(raw);
-                return parsed.version === 1 && parsed.difficulty === "medium"
+                return parsed.version === 2 && parsed.difficulty === "medium"
                     && Array.isArray(parsed.puzzle) && parsed.puzzle.length === 9
                     && Array.isArray(parsed.candidates) && parsed.candidates.length === 81;
             })()`) === true);
