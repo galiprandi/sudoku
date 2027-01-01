@@ -172,7 +172,7 @@ A restrained neutral system, muted surfaces, one accent for actions and selectio
 - **Passive difficulty word** (500, 0.8rem, ink-muted): the only configuration echo during play.
 - **Body/labels** (400–600, 0.7–1rem): status band copy, controls, pad labels, share-status copy.
 - **Cell digits** (fixed 1.75rem; entries 600, givens 700): weight alone distinguishes given from entry.
-- **Notes pencil marks** (600, 0.7rem = 11.2px) fill the full cell box in a 3×3 grid; the **notes control** is deliberately quieter still (500, 0.8rem).
+- **Notes pencil marks** (600, 0.7rem = 11.2px) fill the full cell box in a 3×3 grid; the **notes control** is deliberately quieter still (500, 0.8rem). Placing a digit in a cell automatically erases that digit from the pencil notes of every empty peer cell (same row, column, or 3×3 box) — bookkeeping only: never a mistake, never a focus or geometry change, given cells untouched.
 - **Status/timer** (600, 0.9rem; timer `tabular-nums`): mistakes, timer, messages; reserved-height message line.
 
 ## Layout
