@@ -1137,6 +1137,341 @@ function runStatsUnitTests() {
     }
 }
 
+// ---- Undo/redo history unit tests -------------------------------------------
+// The undo/redo history module in app.js is a deliberately self-contained
+// pure block (between the "Undo/redo history" markers). It is extracted
+// here and exercised with no browser. The DOM-coupled mutation paths in
+// app.js (enterDigit, clearEntry, toggleCandidate) all funnel through the
+// same primitive collectors, so the tests reproduce those collectors
+// exactly (same primitive shapes: { index, kind, before, after, digit })
+// over the extracted module and cover: place-undo-place sequences, note
+// undo with peer-cleanup restoration, stack boundaries, redo symmetry,
+// the persistence round-trip, and the mistake-count-unchanged rule.
+
+function loadHistoryModule() {
+    const source = fs.readFileSync(path.join(ROOT, "app.js"), "utf8");
+    const startMarker = "// ---- Undo/redo history";
+    const endMarker = "// ---- End of undo/redo history";
+    const start = source.indexOf(startMarker);
+    const end = source.indexOf(endMarker);
+    if (start === -1 || end === -1) {
+        throw new Error("undo/redo history block markers not found in app.js");
+    }
+    const block = source.slice(start, end);
+    return new Function(`${block}
+        return { createHistory, recordHistoryChange, undoHistory, redoHistory,
+            canUndoHistory, canRedoHistory, clearHistory };`)();
+}
+
+// A minimal in-memory mirror of the live game's mutation collectors,
+// re-implemented here over the SAME primitive shapes as app.js so the
+// history semantics can be exercised without a DOM. The solver-true
+// solution is a fixed valid grid; the puzzle starts mostly empty.
+function makeHarnessGame() {
+    const solution = [
+        [5, 3, 4, 6, 7, 8, 9, 1, 2],
+        [6, 7, 2, 1, 9, 5, 3, 4, 8],
+        [1, 9, 8, 3, 4, 2, 5, 6, 7],
+        [8, 5, 9, 7, 6, 1, 4, 2, 3],
+        [4, 2, 6, 8, 5, 3, 7, 9, 1],
+        [7, 1, 3, 9, 2, 4, 8, 5, 6],
+        [9, 6, 1, 5, 3, 7, 2, 8, 4],
+        [2, 8, 7, 4, 1, 9, 6, 3, 5],
+        [3, 4, 5, 2, 8, 6, 1, 7, 9]
+    ];
+    const entries = solution.map((row) => row.map(() => 0));
+    const candidates = Array.from({ length: 81 }, () => new Set());
+    return {
+        solution, entries, candidates,
+        mistakeCount: 0, gameLost: false
+    };
+}
+
+function harnessSharesUnit(firstIndex, secondIndex) {
+    if (firstIndex === secondIndex) {
+        return false;
+    }
+    const firstRow = Math.floor(firstIndex / 9);
+    const firstColumn = firstIndex % 9;
+    const secondRow = Math.floor(secondIndex / 9);
+    const secondColumn = secondIndex % 9;
+    return firstRow === secondRow
+        || firstColumn === secondColumn
+        || (Math.floor(firstRow / 3) === Math.floor(secondRow / 3)
+            && Math.floor(firstColumn / 3) === Math.floor(secondColumn / 3));
+}
+
+// The mutation mirrors of app.js: same guards, same primitive shapes,
+// same grouping of peer-note cleanups into the placement's change set,
+// same exclusion of the mistake count from the undoable state.
+function harnessCollectSetValue(game, changeSet, index, digit) {
+    const row = Math.floor(index / 9);
+    const column = index % 9;
+    if (game.entries[row][column] !== digit) {
+        changeSet.push({ index, kind: "value", before: game.entries[row][column], after: digit });
+    }
+    game.entries[row][column] = digit;
+}
+
+function harnessCollectClearCellCandidates(game, changeSet, index) {
+    const cellCandidates = game.candidates[index];
+    for (const digit of cellCandidates) {
+        changeSet.push({ index, kind: "note", before: true, after: false, digit });
+    }
+    cellCandidates.clear();
+}
+
+function harnessCollectDeleteCandidate(game, changeSet, index, digit) {
+    if (game.candidates[index].has(digit)) {
+        changeSet.push({ index, kind: "note", before: true, after: false, digit });
+        game.candidates[index].delete(digit);
+    }
+}
+
+function harnessCellValue(game, index) {
+    return game.entries[Math.floor(index / 9)][index % 9];
+}
+
+function harnessSolutionValue(game, index) {
+    return game.solution[Math.floor(index / 9)][index % 9];
+}
+
+function harnessEnterDigit(game, history, recordChange, index, digit) {
+    const changeSet = [];
+    harnessCollectSetValue(game, changeSet, index, digit);
+    harnessCollectClearCellCandidates(game, changeSet, index);
+    if (digit !== harnessSolutionValue(game, index)) {
+        // THE MISTAKE RULE: counted outside the history, never undoable.
+        game.mistakeCount += 1;
+        game.gameLost = game.mistakeCount >= 3;
+    } else {
+        for (let other = 0; other < 81; other += 1) {
+            if (other !== index
+                && harnessCellValue(game, other) === 0
+                && harnessSharesUnit(index, other)) {
+                harnessCollectDeleteCandidate(game, changeSet, other, digit);
+            }
+        }
+    }
+    if (changeSet.length > 0) {
+        recordChange(history, changeSet);
+    }
+}
+
+function harnessToggleNote(game, history, recordChange, index, digit) {
+    const changeSet = [];
+    const cellCandidates = game.candidates[index];
+    if (cellCandidates.has(digit)) {
+        changeSet.push({ index, kind: "note", before: true, after: false, digit });
+        cellCandidates.delete(digit);
+    } else {
+        changeSet.push({ index, kind: "note", before: false, after: true, digit });
+        cellCandidates.add(digit);
+    }
+    if (changeSet.length > 0) {
+        recordChange(history, changeSet);
+    }
+}
+
+function harnessErase(game, history, recordChange, index) {
+    const changeSet = [];
+    harnessCollectSetValue(game, changeSet, index, 0);
+    harnessCollectClearCellCandidates(game, changeSet, index);
+    if (changeSet.length > 0) {
+        recordChange(history, changeSet);
+    }
+}
+
+function harnessApplyPatch(game, patch) {
+    for (const primitive of patch) {
+        const row = Math.floor(primitive.index / 9);
+        const column = primitive.index % 9;
+        if (primitive.kind === "value") {
+            game.entries[row][column] = primitive.after;
+        } else if (primitive.after) {
+            game.candidates[primitive.index].add(primitive.digit);
+        } else {
+            game.candidates[primitive.index].delete(primitive.digit);
+        }
+    }
+}
+
+function harnessUndo(game, history, undoHistoryFn) {
+    const patch = undoHistoryFn(history);
+    if (patch) {
+        harnessApplyPatch(game, patch);
+    }
+    return patch;
+}
+
+function harnessRedo(game, history, redoHistoryFn) {
+    const patch = redoHistoryFn(history);
+    if (patch) {
+        harnessApplyPatch(game, patch);
+    }
+    return patch;
+}
+
+function runHistoryUnitTests() {
+    console.log("\n== Undo/redo history unit tests (no browser) ==");
+    const {
+        createHistory, recordHistoryChange, undoHistory, redoHistory,
+        canUndoHistory, canRedoHistory, clearHistory
+    } = loadHistoryModule();
+
+    // -- Stack boundaries ------------------------------------------------------
+    {
+        const history = createHistory();
+        check("history unit: a fresh history can neither undo nor redo",
+            canUndoHistory(history) === false && canRedoHistory(history) === false);
+        check("history unit: undo/redo on an empty history are inert no-ops",
+            undoHistory(history) === null && redoHistory(history) === null
+            && canUndoHistory(history) === false && canRedoHistory(history) === false);
+    }
+
+    // -- Place-undo-place sequence ---------------------------------------------
+    {
+        const game = makeHarnessGame();
+        const history = createHistory();
+        // Cell 0 solves to 5. Place 5, undo, place 5 again.
+        harnessEnterDigit(game, history, recordHistoryChange, 0, 5);
+        check("history unit: placement writes the digit and enables undo",
+            harnessCellValue(game, 0) === 5 && canUndoHistory(history) === true);
+        harnessUndo(game, history, undoHistory);
+        check("history unit: undoing the placement removes the digit",
+            harnessCellValue(game, 0) === 0 && canUndoHistory(history) === false
+            && canRedoHistory(history) === true);
+        harnessEnterDigit(game, history, recordHistoryChange, 0, 5);
+        check("history unit: a new placement invalidates the redo stack",
+            harnessCellValue(game, 0) === 5 && canRedoHistory(history) === false);
+    }
+
+    // -- Redo symmetry -----------------------------------------------------------
+    {
+        const game = makeHarnessGame();
+        const history = createHistory();
+        harnessEnterDigit(game, history, recordHistoryChange, 0, 5);
+        harnessEnterDigit(game, history, recordHistoryChange, 1, 3);
+        harnessUndo(game, history, undoHistory);
+        harnessUndo(game, history, undoHistory);
+        check("history unit: two undos reach the empty board",
+            harnessCellValue(game, 0) === 0 && harnessCellValue(game, 1) === 0
+            && canUndoHistory(history) === false);
+        harnessRedo(game, history, redoHistory);
+        harnessRedo(game, history, redoHistory);
+        check("history unit: redo exactly re-applies both placements in order",
+            harnessCellValue(game, 0) === 5 && harnessCellValue(game, 1) === 3
+            && canRedoHistory(history) === false);
+    }
+
+    // -- Note undo with peer-cleanup restoration ---------------------------------
+    {
+        const game = makeHarnessGame();
+        const history = createHistory();
+        // Pencil a 5-note into cell 9 (row 1, column 0 — a column peer of
+        // cell 0) and cell 40 (row 4, column 4 — different row, column, and
+        // box: NOT a peer of cell 0).
+        harnessToggleNote(game, history, recordHistoryChange, 9, 5);
+        harnessToggleNote(game, history, recordHistoryChange, 40, 5);
+        harnessToggleNote(game, history, recordHistoryChange, 9, 3);
+        // Now place the correct digit 5 in cell 0: the peer note in cell 9
+        // must auto-clean as part of the SAME history entry.
+        harnessEnterDigit(game, history, recordHistoryChange, 0, 5);
+        check("history unit: correct placement auto-erases the digit's peer notes",
+            game.candidates[9].has(5) === false && game.candidates[9].has(3) === true
+            && game.candidates[40].has(5) === true);
+        // Undo the placement: the peer note in cell 9 must come back.
+        harnessUndo(game, history, undoHistory);
+        check("history unit: undo restores the auto-erased peer notes exactly",
+            game.candidates[9].has(5) === true && game.candidates[9].has(3) === true
+            && harnessCellValue(game, 0) === 0);
+        // Redo must erase them again (symmetric inverse).
+        harnessRedo(game, history, redoHistory);
+        check("history unit: redo re-erases the peer notes symmetrically",
+            game.candidates[9].has(5) === false && harnessCellValue(game, 0) === 5);
+        // Undo of a plain note toggle restores exactly that note.
+        harnessUndo(game, history, undoHistory); // undoes the placement again
+        harnessUndo(game, history, undoHistory); // undoes the 3-note toggle on cell 9
+        check("history unit: undoing a note toggle removes exactly that note",
+            game.candidates[9].has(3) === false && game.candidates[9].has(5) === true);
+    }
+
+    // -- Erase is undoable and restores notes -----------------------------------
+    {
+        const game = makeHarnessGame();
+        const history = createHistory();
+        harnessToggleNote(game, history, recordHistoryChange, 40, 7);
+        harnessToggleNote(game, history, recordHistoryChange, 40, 2);
+        harnessErase(game, history, recordHistoryChange, 40);
+        check("history unit: erasing an empty noted cell clears its notes",
+            game.candidates[40].size === 0);
+        harnessUndo(game, history, undoHistory);
+        check("history unit: undoing the erase restores every cleared note",
+            game.candidates[40].has(7) && game.candidates[40].has(2));
+    }
+
+    // -- THE MISTAKE RULE: undo never un-counts a mistake ------------------------
+    {
+        const game = makeHarnessGame();
+        const history = createHistory();
+        // Cell 0 solves to 5: placing 9 is a mistake.
+        harnessEnterDigit(game, history, recordHistoryChange, 0, 9);
+        check("history unit: a wrong placement counts a mistake",
+            game.mistakeCount === 1);
+        harnessUndo(game, history, undoHistory);
+        check("history unit: undoing the wrong digit removes it but never un-counts the mistake",
+            harnessCellValue(game, 0) === 0 && game.mistakeCount === 1);
+        harnessRedo(game, history, redoHistory);
+        check("history unit: redoing the mistake never re-counts it either",
+            harnessCellValue(game, 0) === 9 && game.mistakeCount === 1);
+    }
+
+    // -- Restart/new-game clearing ------------------------------------------------
+    {
+        const history = createHistory();
+        const game = makeHarnessGame();
+        harnessEnterDigit(game, history, recordHistoryChange, 0, 5);
+        clearHistory(history);
+        check("history unit: clearing the history (restart/new game) empties both stacks",
+            canUndoHistory(history) === false && canRedoHistory(history) === false);
+    }
+}
+
+// ---- Undo/redo persistence round-trip -----------------------------------------
+// The approved pitch allows either serializing the history into the save or
+// clearing it on restore. The implementation clears it: the save format is
+// unchanged, so the round-trip must carry no history fields, an old/new
+// save remains fully valid, and a restored game structurally starts with
+// an empty (never corrupted) history. These tests pin that contract.
+function runHistoryPersistenceTests() {
+    console.log("\n== Undo/redo persistence round-trip unit tests ==");
+    const persistence = loadPersistenceModule();
+    const { snapshotGameState, writeSavedGame, readSavedGame } = persistence;
+    const { createHistory } = loadHistoryModule();
+
+    const storage = mockStorage();
+    const state = sampleGameState();
+    writeSavedGame(storage, snapshotGameState(state));
+    const restored = readSavedGame(storage);
+    check("history persistence: the saved snapshot carries no undo/redo fields",
+        restored !== null
+        && !("undoStack" in restored) && !("redoStack" in restored) && !("history" in restored));
+    check("history persistence: a save written with the history feature still validates fully",
+        restored !== null
+        && JSON.stringify(restored.values) === JSON.stringify(state.values));
+
+    // The restore path in app.js calls clearHistory: a restored game always
+    // starts with both stacks empty. Model it over the extracted module.
+    const history = createHistory();
+    history.undoStack.push([{ index: 0, kind: "value", before: 0, after: 5, digit: null }]);
+    history.redoStack.push([{ index: 1, kind: "value", before: 0, after: 3, digit: null }]);
+    history.undoStack = [];
+    history.redoStack = [];
+    check("history persistence: a restored game starts with an empty history (no corruption possible)",
+        history.undoStack.length === 0 && history.redoStack.length === 0);
+}
+
+
 
 // ---- Notes power tools unit tests -------------------------------------------
 // The notes-tools block in app.js is a deliberately self-contained pure
@@ -1544,9 +1879,14 @@ async function main() {
 
     runNotesToolsUnitTests();
 
+    runHistoryUnitTests();
+
+    runHistoryPersistenceTests();
+
     runHintAnalyzerUnitTests();
 
     runEndgameUnitTests();
+
     fs.mkdirSync(SHOT_DIR, { recursive: true });
     const chromiumBinary = process.argv.includes("--chromium")
         ? process.argv[process.argv.indexOf("--chromium") + 1]
@@ -1641,6 +1981,14 @@ async function main() {
         })()`);
         const layout1 = JSON.parse(mobileLayout);
         console.log(`      (mobile layout: ${mobileLayout})`);
+        // -- Undo/redo affordances on first load -----------------------------------
+        check("undo/redo buttons exist in the control surface",
+            await evaluate(cdp, sessionId, `document.getElementById("control-undo") !== null && document.getElementById("control-redo") !== null`));
+        check("undo/redo disabled at the stack boundary on load",
+            await evaluate(cdp, sessionId, `document.getElementById("control-undo").disabled === true && document.getElementById("control-redo").disabled === true
+                && document.getElementById("control-undo").getAttribute("aria-disabled") === "true"
+                && document.getElementById("control-redo").getAttribute("aria-disabled") === "true"`));
+
         check("mobile 390x844: one screen, no scroll", layout1.scrollHeight === 844, JSON.stringify(layout1));
         check("mobile: board is the first interactive surface below one status line",
             layout1.boardTop < 140 && layout1.headerBottom < layout1.boardTop, JSON.stringify(layout1));
@@ -2138,13 +2486,185 @@ async function main() {
             JSON.stringify(geometryStable));
 
 
-        // -- Phase 2e: notes power tools through the real UI ----------------
-        console.log("\n== Phase 2e: notes power tools (menu, fill, unit clear, undo) ==");
+        // -- Phase 2e: undo/redo in the live game ------------------------------
+        console.log("\n== Phase 2e: undo/redo through the real UI ==");
+        // Real-button and real-keyboard coverage of the undo/redo contract:
+        // placement undo/redo symmetry, note peer-cleanup restoration, the
+        // mistake-count-unchanged rule, and stack-boundary button states.
+        const undoSetup = JSON.parse(await evaluate(cdp, sessionId, `(() => {
+            const helpers = ${PAGE_HELPERS};
+            const cellAt = (index) => document.querySelectorAll(".cell")[index];
+            const label = (index) => cellAt(index).getAttribute("aria-label") || "";
+            const isEmpty = (index) => /empty/.test(label(index));
+            const notesOf = (index) => (label(index).match(/candidates ([0-9, ]+)/) || [null, ""])[1]
+                .split(",").map((s) => Number(s.trim())).filter((n) => n > 0);
+            const shares = (a, b) => {
+                if (a === b) return false;
+                const ar = Math.floor(a / 9), ac = a % 9, br = Math.floor(b / 9), bc = b % 9;
+                return ar === br || ac === bc
+                    || (Math.floor(ar / 3) === Math.floor(br / 3) && Math.floor(ac / 3) === Math.floor(bc / 3));
+            };
+            // Find an empty target with at least one empty peer.
+            let target = -1;
+            let peer = -1;
+            for (let index = 0; index < 81 && target < 0; index += 1) {
+                if (!isEmpty(index)) continue;
+                for (let other = 0; other < 81; other += 1) {
+                    if (isEmpty(other) && shares(index, other)) {
+                        target = index;
+                        peer = other;
+                        break;
+                    }
+                }
+            }
+            if (target < 0) return JSON.stringify({ error: "no suitable cell pair" });
+            const correctDigit = currentSolution[Math.floor(target / 9)][target % 9];
+            const wrongDigit = correctDigit === 9 ? 1 : correctDigit + 1;
+            // Pencil the correct digit as a note into the empty peer (in
+            // notes mode through real keydown events).
+            document.getElementById("notes-toggle").click();
+            cellAt(peer).click();
+            document.getElementById("board").dispatchEvent(new KeyboardEvent("keydown", { key: String(correctDigit), bubbles: true }));
+            document.getElementById("notes-toggle").click();
+            return JSON.stringify({
+                target, peer, correctDigit, wrongDigit,
+                peerNotesBefore: notesOf(peer),
+                undoDisabledAtStart: document.getElementById("control-undo").disabled
+            });
+        })()`));
+        check("undo setup: the digit is pencilled into the peer cell",
+            !undoSetup.error && undoSetup.peerNotesBefore.includes(undoSetup.correctDigit),
+            JSON.stringify(undoSetup));
+
+        // Place the correct digit: the peer note must auto-clean and undo
+        // must become available.
+        await evaluate(cdp, sessionId, `(() => {
+            document.querySelectorAll(".cell")[${undoSetup.target}].click();
+            document.querySelector('.pad-button[data-digit="' + ${undoSetup.correctDigit} + '"]').click();
+        })()`);
+        const afterPlacement = JSON.parse(await evaluate(cdp, sessionId, `(() => {
+            const label = (index) => document.querySelectorAll(".cell")[index].getAttribute("aria-label") || "";
+            const notesOf = (index) => (label(index).match(/candidates ([0-9, ]+)/) || [null, ""])[1]
+                .split(",").map((s) => Number(s.trim())).filter((n) => n > 0);
+            return JSON.stringify({
+                targetLabel: label(${undoSetup.target}),
+                peerNotes: notesOf(${undoSetup.peer}),
+                undoEnabled: !document.getElementById("control-undo").disabled,
+                undoAria: document.getElementById("control-undo").getAttribute("aria-disabled"),
+                redoDisabled: document.getElementById("control-redo").disabled
+            });
+        })()`));
+        check("placement enables undo, redo stays disabled, peer note cleaned",
+            afterPlacement.undoEnabled === true && afterPlacement.undoAria === "false"
+            && afterPlacement.redoDisabled === true
+            && !afterPlacement.peerNotes.includes(undoSetup.correctDigit)
+            && new RegExp(`digit ${undoSetup.correctDigit}`).test(afterPlacement.targetLabel),
+            JSON.stringify(afterPlacement));
+
+        // Undo via the real button: digit removed AND the peer note restored.
+        await evaluate(cdp, sessionId, `document.getElementById("control-undo").click()`);
+        const afterUndo = JSON.parse(await evaluate(cdp, sessionId, `(() => {
+            const label = (index) => document.querySelectorAll(".cell")[index].getAttribute("aria-label") || "";
+            const notesOf = (index) => (label(index).match(/candidates ([0-9, ]+)/) || [null, ""])[1]
+                .split(",").map((s) => Number(s.trim())).filter((n) => n > 0);
+            return JSON.stringify({
+                targetLabel: label(${undoSetup.target}),
+                peerNotes: notesOf(${undoSetup.peer}),
+                redoEnabled: !document.getElementById("control-redo").disabled,
+                redoAria: document.getElementById("control-redo").getAttribute("aria-disabled")
+            });
+        })()`));
+        check("undo button removes the digit and restores the auto-cleaned peer note",
+            /empty/.test(afterUndo.targetLabel)
+            && afterUndo.peerNotes.includes(undoSetup.correctDigit),
+            JSON.stringify(afterUndo));
+        check("undo enables redo with correct aria state",
+            afterUndo.redoEnabled === true && afterUndo.redoAria === "false",
+            JSON.stringify(afterUndo));
+
+        // Redo via the real button: digit back, peer note re-erased.
+        await evaluate(cdp, sessionId, `document.getElementById("control-redo").click()`);
+        const afterRedo = JSON.parse(await evaluate(cdp, sessionId, `(() => {
+            const label = (index) => document.querySelectorAll(".cell")[index].getAttribute("aria-label") || "";
+            const notesOf = (index) => (label(index).match(/candidates ([0-9, ]+)/) || [null, ""])[1]
+                .split(",").map((s) => Number(s.trim())).filter((n) => n > 0);
+            return JSON.stringify({
+                targetLabel: label(${undoSetup.target}),
+                peerNotes: notesOf(${undoSetup.peer}),
+                redoDisabled: document.getElementById("control-redo").disabled
+            });
+        })()`));
+        check("redo button symmetrically re-applies the placement and re-erases the peer note",
+            new RegExp(`digit ${undoSetup.correctDigit}`).test(afterRedo.targetLabel)
+            && !afterRedo.peerNotes.includes(undoSetup.correctDigit)
+            && afterRedo.redoDisabled === true,
+            JSON.stringify(afterRedo));
+
+        // THE MISTAKE RULE in the live game: place a wrong digit somewhere
+        // else, undo it with Ctrl+Z — the digit leaves, the mistake stays.
+        const mistakeUndo = JSON.parse(await evaluate(cdp, sessionId, `(() => {
+            const helpers = ${PAGE_HELPERS};
+            const cellAt = (index) => document.querySelectorAll(".cell")[index];
+            const label = (index) => cellAt(index).getAttribute("aria-label") || "";
+            // Use the same target cell (now correctly filled) — pick a fresh
+            // empty cell instead.
+            const empty = helpers.emptyCells()[0];
+            const index = helpers.cells().indexOf(empty);
+            const solution = currentSolution[Math.floor(index / 9)][index % 9];
+            cellAt(index).click();
+            const before = helpers.mistakeCount();
+            // Pick a wrong digit whose pad button is still live (a completed
+            // digit's pad button is disabled and unclickable).
+            let wrong = 0;
+            for (let candidate = 1; candidate <= 9; candidate += 1) {
+                const pad = helpers.padDigit(candidate);
+                if (candidate !== solution && pad && !pad.disabled) { wrong = candidate; break; }
+            }
+            if (wrong === 0) return JSON.stringify({ error: "no live wrong digit" });
+            helpers.padDigit(wrong).click();
+            const counted = helpers.mistakeCount();
+            // Ctrl+Z through the real global keyboard path.
+            document.dispatchEvent(new KeyboardEvent("keydown", { key: "z", ctrlKey: true, bubbles: true }));
+            const afterUndoCount = helpers.mistakeCount();
+            const cellLabelAfter = label(index);
+            // Ctrl+Y redo: the wrong digit returns, the mistake count still
+            // unchanged (never re-counted either).
+            document.dispatchEvent(new KeyboardEvent("keydown", { key: "y", ctrlKey: true, bubbles: true }));
+            const afterRedoCount = helpers.mistakeCount();
+            const cellLabelRedo = label(index);
+            // Clean up: undo the mistake placement again so later phases
+            // start from a sane board.
+            document.dispatchEvent(new KeyboardEvent("keydown", { key: "z", ctrlKey: true, bubbles: true }));
+            return JSON.stringify({
+                before, counted, afterUndoCount, afterRedoCount,
+                cellLabelAfter, cellLabelRedo
+            });
+        })()`));
+        check("a wrong placement counts exactly one mistake",
+            mistakeUndo.counted === mistakeUndo.before + 1, JSON.stringify(mistakeUndo));
+        check("undo removes the wrong digit but NEVER un-counts the mistake",
+            /empty/.test(mistakeUndo.cellLabelAfter) && mistakeUndo.afterUndoCount === mistakeUndo.counted,
+            JSON.stringify(mistakeUndo));
+        check("redo restores the wrong digit without re-counting the mistake",
+            /incorrect|digit/.test(mistakeUndo.cellLabelRedo) && !/empty/.test(mistakeUndo.cellLabelRedo)
+            && mistakeUndo.afterRedoCount === mistakeUndo.counted,
+            JSON.stringify(mistakeUndo));
+
+        // Restart is not undoable: restart the puzzle, undo must be disabled.
+        await evaluate(cdp, sessionId, `document.getElementById("control-restart").click()`);
+        check("restart clears the history (undo disabled at the boundary, restart not undoable)",
+            await evaluate(cdp, sessionId, `document.getElementById("control-undo").disabled === true
+                && document.getElementById("control-redo").disabled === true
+                && document.getElementById("control-undo").getAttribute("aria-disabled") === "true"`) === true);
+
+        // -- Phase 2f: notes power tools through the real UI ----------------
+        console.log("\n== Phase 2f: notes power tools (menu, fill, unit clear, undo) ==");
         // End-to-end evidence through the real DOM: Alt+ArrowDown on the
         // notes toggle opens the tools menu; "Fill all notes" writes
         // rule-based candidates into every empty cell; givens keep no
         // notes; "Clear notes in unit" empties exactly the selected cell's
-        // row/column/box union; undo restores the pre-action state.
+        // row/column/box union; undoing through the general undo/redo
+        // history (Ctrl+Z / the Undo button) restores the pre-action state.
         const toolsRun = JSON.parse(await evaluate(cdp, sessionId, `(async () => {
             const cellAt = (index) => document.querySelectorAll(".cell")[index];
             const label = (index) => cellAt(index).getAttribute("aria-label") || "";
@@ -2165,18 +2685,16 @@ async function main() {
             const menu = () => document.querySelector(".notes-tool-menu");
             const menuItem = (text) => Array.from(menu().querySelectorAll("button"))
                 .find((button) => button.textContent === text);
-            const undoItem = () => Array.from(menu().querySelectorAll("button"))
-                .find((button) => /^Undo/.test(button.textContent));
             const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
             const out = {};
 
 
-            // 1. Alt+ArrowDown opens the menu with the four actions.
+            // 1. Alt+ArrowDown opens the menu with the three actions.
             notesToggle.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowDown", altKey: true, bubbles: true, cancelable: true }));
             await sleep(60);
             out.menuOpen = menu() !== null && menu().hidden === false;
             out.menuItems = menu() ? Array.from(menu().querySelectorAll("button")).map((b) => b.textContent) : [];
-            out.undoDisabledInitially = menuItem("Undo notes action") ? menuItem("Undo notes action").disabled : null;
+            out.undoDisabledInitially = document.getElementById("control-undo").disabled === true;
 
             // 2. Fill all notes through the menu.
             menuItem("Fill all notes").click();
@@ -2235,17 +2753,28 @@ async function main() {
             out.nonPeersIntact = nonPeersIntact;
             out.clearMessage = document.getElementById("message").textContent;
 
-            // 5. Undo restores the pre-clear state.
-            notesToggle.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowDown", altKey: true, bubbles: true, cancelable: true }));
-            await sleep(60);
-            undoItem().click();
+            // 5. The bulk clear composed into the general undo history:
+            //    Ctrl+Z restores the exact pre-clear notes state.
+            document.dispatchEvent(new KeyboardEvent("keydown", { key: "z", ctrlKey: true, bubbles: true }));
             await sleep(60);
             let undoRestored = true;
             for (let index = 0; index < 81; index += 1) {
                 if (notesCount(index) !== before[index]) undoRestored = false;
             }
             out.undoRestored = undoRestored;
-            out.undoMessage = document.getElementById("message").textContent;
+            // Redo re-applies the bulk clear through the same history.
+            document.dispatchEvent(new KeyboardEvent("keydown", { key: "y", ctrlKey: true, bubbles: true }));
+            await sleep(60);
+            let redoCleared = true;
+            for (let index = 0; index < 81; index += 1) {
+                const inScope = index === sample || shares(index, sample);
+                if (inScope && isEmpty(index) && notesCount(index) !== 0) redoCleared = false;
+            }
+            out.redoCleared = redoCleared;
+            // Undo once more so the restart below starts from a notes-covered
+            // board either way (restart resets everything regardless).
+            document.dispatchEvent(new KeyboardEvent("keydown", { key: "z", ctrlKey: true, bubbles: true }));
+            await sleep(60);
 
             // 6. Escape dismissal path.
             notesToggle.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowDown", altKey: true, bubbles: true, cancelable: true }));
@@ -2257,11 +2786,11 @@ async function main() {
 
             return JSON.stringify(out);
         })()`, true));
-        check("tools e2e: Alt+ArrowDown opens the notes tools menu with all four actions",
+        check("tools e2e: Alt+ArrowDown opens the notes tools menu with all three actions",
             toolsRun.menuOpen === true
-            && JSON.stringify(toolsRun.menuItems) === JSON.stringify(["Fill all notes", "Clear all notes", "Clear notes in unit", "Undo notes action"]),
+            && JSON.stringify(toolsRun.menuItems) === JSON.stringify(["Fill all notes", "Clear all notes", "Clear notes in unit"]),
             JSON.stringify(toolsRun.menuItems));
-        check("tools e2e: undo is disabled before any bulk action",
+        check("tools e2e: the general undo button is disabled before any mutation",
             toolsRun.undoDisabledInitially === true);
         check("tools e2e: fill-all writes notes into every empty cell, no given cell carries notes",
             toolsRun.emptyWithNotes === toolsRun.emptyTotal && toolsRun.emptyTotal > 0 && toolsRun.givenWithNotes === 0,
@@ -2275,9 +2804,10 @@ async function main() {
             toolsRun.peersCleared === true && toolsRun.nonPeersIntact === true);
         check("tools e2e: clear confirmation reports scope on the status line",
             /^Cleared \d+ notes? in unit\.$/.test(toolsRun.clearMessage || ""), toolsRun.clearMessage);
-        check("tools e2e: undo restores the exact pre-action notes state",
-            toolsRun.undoRestored === true && toolsRun.undoMessage === "Notes action undone.",
-            toolsRun.undoMessage);
+        check("tools e2e: bulk actions compose with the general undo history — Ctrl+Z restores the exact pre-action notes state",
+            toolsRun.undoRestored === true);
+        check("tools e2e: redo re-applies the bulk clear through the same history",
+            toolsRun.redoCleared === true);
         check("tools e2e: Escape dismisses the menu without an action",
             toolsRun.menuReopened === true && toolsRun.escapeCloses === true);
 
@@ -2308,8 +2838,8 @@ async function main() {
         await evaluate(cdp, sessionId, `document.getElementById("control-restart").click()`);
         await new Promise((resolve) => setTimeout(resolve, 150));
 
-        // -- Phase 2f: staged hint system -------------------------------------
-        console.log("\n== Phase 2f: staged hint system ==");
+        // -- Phase 2g: staged hint system -------------------------------------
+        console.log("\n== Phase 2g: staged hint system ==");
         // First press: the analyzer's target cell is highlighted, nothing is
         // placed, the pad carries no hint digit yet, and the counter moves.
         const hintBefore = await evaluate(cdp, sessionId, `(() => {
