@@ -58,6 +58,9 @@
         <p id="message" class="status-message" role="status" aria-live="polite"></p>
         <div id="win-surface" class="win-surface" role="group" aria-label="Solved actions" hidden>
             <p id="win-result-line" class="win-result-line"></p>
+            <p id="win-time" class="win-time"></p>
+            <p id="win-difficulty-line" class="win-difficulty-line"></p>
+            <p id="win-note" class="win-note"></p>
             <button id="win-new-game-button" class="primary-button" type="button">New game</button>
             <button id="win-share-result" class="share-button" type="button">Share result</button>
             <button id="win-share-app" class="share-button" type="button">Share app</button>
@@ -94,8 +97,10 @@
         </div>
         <div id="loss-overlay" class="loss-overlay" role="dialog" aria-labelledby="loss-title" hidden>
             <div class="loss-card">
-                <p id="loss-title" class="loss-title">Game over</p>
+                <p id="loss-title" class="loss-title">Three mistakes.</p>
                 <p class="loss-detail">3 of 3 mistakes.</p>
+                <p id="loss-summary" class="loss-detail loss-summary"></p>
+                <p id="loss-so-close" class="loss-detail loss-so-close" hidden>So close.</p>
                 <div class="loss-actions">
                     <button id="restart-button" class="primary-button" type="button">Restart this puzzle</button>
                     <button id="new-game-button" class="secondary-button" type="button">New game</button>

@@ -296,15 +296,23 @@ h1 {
     opacity: 0.72;
 }
 
-/* Reserved-height status line directly under the board: the subdued win
-   notice (and any non-terminal feedback) appears in view without moving
-   anything. The loss outcome never renders here — it gets the overlay. */
+/* Reserved-height status line directly under the board: transient
+   feedback appears in view without moving anything. The loss outcome
+   never renders here — it gets the overlay. In the solved state the line
+   is empty and collapses: the win surface grows into the reserved zone,
+   so the celebration never moves the board or pushes the page past one
+   screen (the stable-geometry contract's endgame clause). */
 .status-message {
     min-height: 1.5em;
     margin: var(--space-1) 0;
     color: var(--success);
     font-size: 0.95rem;
     font-weight: 600;
+}
+
+.status-message--absorbed {
+    min-height: 0;
+    margin: 0;
 }
 
 .sudoku-board--complete {
@@ -591,6 +599,7 @@ h1 {
    inert) pad yields exactly one row for it. It exists so a finished puzzle
    always carries a reachable path to the next game. */
 .win-surface {
+    position: relative;
     display: flex;
     flex-wrap: wrap;
     align-items: center;
@@ -601,17 +610,29 @@ h1 {
 
 /* The win surface is one quiet row of endgame actions: tighter horizontal
    padding inside this surface keeps all of them on a single row at phone
-   widths, so the solved state stays one screen and the board never moves. */
+   widths, so the solved state stays one screen and the board never moves.
+   The celebration block is compact by contract: smaller targets are the
+   deliberate tradeoff that keeps the whole surface above the fold. */
 /* The result line echoes the share payload on the win surface itself:
    quiet muted text on its own row, so the outcome — including the hints
    used — is readable without sharing anything. */
 .win-result-line {
     flex-basis: 100%;
-    margin: 0 0 var(--space-1);
+    margin: 0;
     color: var(--ink-muted);
     font-size: 0.85rem;
     font-weight: 500;
+    line-height: 1.2;
     text-align: center;
+}
+
+/* Phone viewports: the result line shares the win surface's compact
+   contract — one muted line that never pushes the page past one screen. */
+@media (max-width: 480px) {
+    .win-result-line {
+        font-size: 0.75rem;
+        line-height: 1.1;
+    }
 }
 
 .win-surface .share-button {
@@ -708,6 +729,7 @@ h1 {
 
 /* On the inline win surface the status line wraps onto its own row. */
 .win-surface .share-status {
+    position: absolute;
     flex-basis: 100%;
     margin: 0;
 }
@@ -930,4 +952,158 @@ noscript {
         outline: 2px solid SelectedItem;
         outline-offset: -2px;
     }
+}
+
+/* ---------------------------------------------------------------------------
+   Earned endgame moments
+   ---------------------------------------------------------------------------
+   The one deliberate exception to the no-motion contract: endgame moments
+   carry a brief one-shot animation so the outcome lands. Every animation
+   here is compositor-only (opacity/transform), one-shot, self-cleaning,
+   and fully instant (skipped entirely) under prefers-reduced-motion. The
+   cascade tints through classes (background-color paint), but its motion
+   uses only opacity. Total durations: cascade under 900ms, error sweep
+   under 600ms, confetti particles self-remove within 2 seconds. */
+
+/* Win celebration headline: the hero elapsed time in tabular nums is the
+   visually largest element on the surface, the accent carries it; beneath
+   it the factual difficulty line and the quiet performance note. */
+.win-time {
+    flex-basis: 100%;
+    margin: 0;
+    color: var(--accent);
+    font-size: 1.5rem;
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+    line-height: 1;
+}
+
+.win-difficulty-line {
+    flex-basis: 100%;
+    margin: 0;
+    color: var(--ink);
+    font-size: 0.9rem;
+    font-weight: 600;
+    line-height: 1.2;
+}
+
+.win-note {
+    flex-basis: 100%;
+    margin: 0;
+    color: var(--ink-muted);
+    font-size: 0.85rem;
+    font-weight: 500;
+    line-height: 1.2;
+}
+
+/* The celebration lines sit tight: no flex gaps between them, the gap
+   resumes at the action row below. */
+.win-time + .win-difficulty-line,
+.win-difficulty-line + .win-note {
+    margin-top: 1px;
+}
+
+/* Solve cascade: a one-time wave tinting the solved cells outward from
+   the last placed cell. The cells get their stagger through a per-cell
+   transition-delay on background-color (computed from the grid distance
+   to the origin cell) plus a one-shot compositor opacity keyframe sharing
+   the same delay. Purely visual: input and surface timing never wait on
+   it. Under reduced motion the JS never adds the class at all. */
+.cell--cascade::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    z-index: 1;
+    background: var(--accent-tint);
+    opacity: 0;
+    pointer-events: none;
+    animation: cascade-tint 420ms ease-out forwards;
+}
+
+@keyframes cascade-tint {
+    0% {
+        opacity: 0;
+        transform: scale(0.92);
+    }
+    35% {
+        opacity: 0.9;
+        transform: scale(1);
+    }
+    100% {
+        opacity: 0;
+        transform: scale(1);
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .cell--cascade::after {
+        animation: none;
+    }
+}
+
+/* Micro-confetti: one-shot minimalist burst spawned around the win
+   surface. Small rectangles in the existing accent and neutrals only —
+   no new hues — animating outward and falling with compositor-only
+   transforms, self-removing after at most 2 seconds, no loop. The burst
+   is never spawned at all under reduced motion. */
+.confetti-particle {
+    position: fixed;
+    z-index: 50;
+    width: 5px;
+    height: 8px;
+    border-radius: 1px;
+    opacity: 0;
+    pointer-events: none;
+    animation: confetti-fly 1200ms cubic-bezier(0.15, 0.6, 0.45, 1) forwards;
+}
+
+@keyframes confetti-fly {
+    0% {
+        opacity: 0;
+        transform: translate(0, 0) rotate(0deg) scale(0.6);
+    }
+    8% {
+        opacity: 1;
+    }
+    100% {
+        opacity: 0;
+        transform: translate(var(--confetti-dx, 0px), var(--confetti-dy, 60px))
+            rotate(var(--confetti-rot, 180deg)) scale(1);
+    }
+}
+
+/* Loss error sweep: a brief one-time error-tint pulse on the fatal cell
+   connecting cause and effect before the overlay opens. Compositor-only
+   keyframe; the tint end state itself is the ordinary error paint. Under
+   600ms, instant under reduced motion (the class is never added). */
+.cell--loss-sweep {
+    animation: loss-sweep 500ms ease-out;
+}
+
+@keyframes loss-sweep {
+    0% {
+        opacity: 1;
+    }
+    35% {
+        opacity: 0.3;
+    }
+    100% {
+        opacity: 1;
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .cell--loss-sweep {
+        animation: none;
+    }
+}
+
+/* Loss overlay factual additions: difficulty + elapsed summary and the
+   conditional near-complete line — same quiet detail typography. */
+.loss-summary {
+    margin-top: calc(-1 * var(--space-2));
+}
+
+.loss-so-close {
+    margin-top: calc(-1 * var(--space-2));
 }
