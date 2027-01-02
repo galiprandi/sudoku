@@ -836,6 +836,63 @@ h1 {
     gap: var(--space-2);
 }
 
+/* Daily challenge entry inside the new-game picker: the one full-width
+   flagship option above the difficulty grid, in the same visual language.
+   Once today's daily is completed, the option is replaced by the quiet
+   result/countdown panel — same reserved position, never moving the rest
+   of the picker geometry. */
+.daily-challenge {
+    margin: 0 0 var(--space-3);
+}
+
+.daily-option {
+    width: 100%;
+    min-height: 44px;
+    padding: var(--space-2);
+    border: 1px solid var(--accent);
+    border-radius: 6px;
+    color: var(--surface);
+    background: var(--accent);
+    font: inherit;
+    font-size: 0.95rem;
+    font-weight: 600;
+    cursor: pointer;
+    touch-action: manipulation;
+}
+
+@media (hover: hover) {
+    .daily-option:hover {
+        background: var(--accent-deep);
+    }
+}
+
+.daily-option:focus-visible {
+    background: var(--accent-deep);
+}
+
+.daily-completed-panel {
+    width: 100%;
+    padding: var(--space-2);
+    border: 1px solid var(--line);
+    border-radius: 6px;
+    text-align: center;
+}
+
+.daily-completed-result {
+    margin: 0;
+    color: var(--ink);
+    font-size: 0.9rem;
+    font-weight: 600;
+}
+
+.daily-countdown {
+    margin: var(--space-1) 0 0;
+    color: var(--ink-muted);
+    font-size: 0.8rem;
+    font-weight: 500;
+    font-variant-numeric: tabular-nums;
+}
+
 .difficulty-option {
     min-height: 44px;
     padding: var(--space-2);
@@ -1212,6 +1269,17 @@ noscript {
     color: var(--ink-muted);
     font-size: 0.85rem;
     font-weight: 500;
+    line-height: 1.2;
+}
+
+/* The daily streak line on the win surface: quiet factual text between
+   the difficulty line and the note — just the number, no shame UI. */
+.win-daily-streak {
+    flex-basis: 100%;
+    margin: 0;
+    color: var(--ink);
+    font-size: 0.85rem;
+    font-weight: 600;
     line-height: 1.2;
 }
 

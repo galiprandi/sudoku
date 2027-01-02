@@ -550,7 +550,7 @@ function sampleGameState() {
     const candidates = Array.from({ length: 81 }, () => new Set());
     candidates[1] = new Set([2, 3, 7]);
     candidates[4] = new Set([9]);
-    return { puzzle, solution, values, candidates, mistakeCount: 1, mistakePolicy: "classic", hintsUsed: 0, elapsedSeconds: 95, difficulty: "hard" };
+    return { puzzle, solution, values, candidates, mistakeCount: 1, mistakePolicy: "classic", hintsUsed: 0, elapsedSeconds: 95, difficulty: "hard", dailyKey: null };
 }
 
 function runPersistenceUnitTests() {
@@ -2144,6 +2144,215 @@ function runEndgameUnitTests() {
 
 // ---- Main ------------------------------------------------------------------
 
+
+// ---- Daily challenge unit tests -------------------------------------------
+// The daily-challenge contract spans two pure modules: the derivation in
+// puzzle.js (date-seed determinism, weekday difficulty mapping, the
+// never-throws fallback) and the state machine in app.js between the
+// "Daily challenge" markers (completion lock, streak increment/reset,
+// persistence round-trip). Both are exercised here in Node with a mocked
+// storage — no browser needed.
+
+function loadDailyModule() {
+    const source = fs.readFileSync(path.join(ROOT, "app.js"), "utf8");
+    // The block uses formatElapsedTime in the share text; supply the exact
+    // same implementation the app uses.
+    const formatElapsedTime = 'function formatElapsedTime(totalSeconds) {\n'
+        + '    const wholeSeconds = Math.floor(totalSeconds);\n'
+        + '    const minutes = Math.floor(wholeSeconds / 60);\n'
+        + '    const seconds = wholeSeconds % 60;\n'
+        + '    return String(minutes).padStart(2, "0") + ":" + String(seconds).padStart(2, "0");\n'
+        + '}';
+    const start = source.indexOf("// ---- Daily challenge");
+    const end = source.indexOf("// ---- End of daily challenge");
+    if (start === -1 || end === -1) {
+        throw new Error("daily challenge block markers not found in app.js");
+    }
+    const block = source.slice(start, end);
+    return new Function(`${formatElapsedTime}\n${block}
+        return { DAILY_STORAGE_KEY, DAILY_SCHEMA_VERSION, emptyDailyState, dailyPreviousDateKey,
+            dailyFormatDateKey, dailyMsUntilNextDay, readDailyState, writeDailyState,
+            isDailyCompleted, dailyResultForDateKey, dailyDisplayStreak, recordDailyCompletion,
+            dailyShareText };`)();
+}
+
+function runDailyUnitTests() {
+    console.log("\n== Daily challenge unit tests (Node, pure extraction) ==");
+    const puzzle = require("./puzzle.js");
+    const daily = loadDailyModule();
+    const {
+        utcDateKeyFromTime, weekdayFromDateKey, dailyDifficultyForDateKey,
+        dailySeedForDateKey, generateDailyPuzzle, DAILY_DIFFICULTY_BY_WEEKDAY
+    } = puzzle;
+    const {
+        DAILY_STORAGE_KEY, emptyDailyState, dailyPreviousDateKey, dailyFormatDateKey,
+        readDailyState, writeDailyState, isDailyCompleted, dailyResultForDateKey,
+        dailyDisplayStreak, recordDailyCompletion, dailyShareText, dailyMsUntilNextDay
+    } = daily;
+
+    // -- Date-seed determinism ------------------------------------------------
+    // 2027-01-02 is a Friday UTC; use two fixed keys a day apart.
+    const keyA = 20270102;
+    const keyB = 20270103;
+    check("daily derivation: utcDateKeyFromTime derives the YYYYMMDD integer of the UTC date",
+        utcDateKeyFromTime(Date.UTC(2027, 0, 2, 23, 59)) === keyA
+        && utcDateKeyFromTime(Date.UTC(2027, 0, 3, 0, 0)) === keyB);
+
+    // Use an easy-difficulty date (a Monday) for fast generation checks.
+    // 2027-01-04 is a Monday.
+    const mondayKey = 20270104;
+    const first = generateDailyPuzzle(mondayKey);
+    const second = generateDailyPuzzle(mondayKey);
+    check("daily determinism: same date produces the identical puzzle",
+        JSON.stringify(first.puzzle) === JSON.stringify(second.puzzle)
+        && first.seed === second.seed && first.difficulty === second.difficulty);
+    const otherDay = generateDailyPuzzle(20270105);
+    check("daily determinism: a different date produces a different puzzle",
+        JSON.stringify(first.puzzle) !== JSON.stringify(otherDay.puzzle));
+    check("daily determinism: distinct date keys never share a seed (multiplicative bijection)",
+        dailySeedForDateKey(keyA) !== dailySeedForDateKey(keyB)
+        && dailySeedForDateKey(keyA) !== 0);
+
+    // -- Weekday difficulty mapping --------------------------------------------
+    // Week of 2027-01-03 (Sunday) through 2027-01-09 (Saturday).
+    const weekExpectations = [
+        [20270103, "master"],  // Sunday
+        [20270104, "easy"],    // Monday
+        [20270105, "medium"],  // Tuesday
+        [20270106, "hard"],    // Wednesday
+        [20270107, "expert"],  // Thursday
+        [20270108, "expert"],  // Friday
+        [20270109, "expert"]   // Saturday
+    ];
+    check("daily mapping: weekday difficulty is the documented non-decreasing ramp",
+        weekExpectations.every(([key, difficulty]) => dailyDifficultyForDateKey(key) === difficulty),
+        weekExpectations.map(([key, difficulty]) => `${key}:${dailyDifficultyForDateKey(key)}`).join(" "));
+    check("daily mapping: the table has 7 entries indexed Sunday-first",
+        DAILY_DIFFICULTY_BY_WEEKDAY.length === 7 && DAILY_DIFFICULTY_BY_WEEKDAY[0] === "master");
+    check("daily mapping: weekday derivation agrees with Date.getUTCDay",
+        weekdayFromDateKey(20270104) === new Date(Date.UTC(2027, 0, 4)).getUTCDay());
+
+    // -- Never-throws fallback --------------------------------------------------
+    let calls = 0;
+    const fallbackResult = generateDailyPuzzle(mondayKey, () => {
+        calls += 1;
+        if (calls === 1) {
+            throw new Error("bounded retries exhausted");
+        }
+        return { puzzle: [[0]], solution: [[0]], difficulty: "easy", seed: 42, givens: 40 };
+    });
+    check("daily fallback: a failing primary seed falls back instead of throwing",
+        fallbackResult && fallbackResult.seed === 42 && calls === 2);
+    // With the real generator, a spread of real dates must never throw.
+    let allGenerated = true;
+    for (const key of [20270104, 20270105, 20270111, 20270112]) {
+        try {
+            const generated = generateDailyPuzzle(key);
+            if (!generated || !generated.puzzle) {
+                allGenerated = false;
+            }
+        } catch (error) {
+            allGenerated = false;
+        }
+    }
+    check("daily generation never throws across easy/medium dates", allGenerated);
+
+    // -- Once-per-day completion lock -------------------------------------------
+    {
+        const state = emptyDailyState();
+        check("daily lock: an empty state marks no day completed",
+            !isDailyCompleted(state, keyA));
+        recordDailyCompletion(state, keyA, 754, "expert");
+        check("daily lock: completing the day marks exactly that date key",
+            isDailyCompleted(state, keyA) && !isDailyCompleted(state, keyB));
+        const result = dailyResultForDateKey(state, keyA);
+        check("daily lock: the completed day carries its result (seconds, difficulty)",
+            result && result.seconds === 754 && result.difficulty === "expert");
+    }
+
+    // -- Streak increment/reset --------------------------------------------------
+    {
+        const state = emptyDailyState();
+        recordDailyCompletion(state, keyA, 100, "easy");
+        check("streak: first completion starts the streak at 1",
+            state.streak === 1 && state.lastCompletedKey === keyA);
+        // Consecutive day: keyB is the day after keyA.
+        recordDailyCompletion(state, keyB, 120, "medium");
+        check("streak: a consecutive-day completion increments the streak",
+            state.streak === 2 && state.lastCompletedKey === keyB);
+        // A gap: completing a non-consecutive day restarts at 1.
+        recordDailyCompletion(state, keyB + 2, 90, "hard");
+        check("streak: completing after a missed day restarts the streak at 1",
+            state.streak === 1);
+        // Same-day re-completion is a no-op for the streak.
+        recordDailyCompletion(state, keyB + 2, 95, "hard");
+        check("streak: re-completing the same day never double-increments",
+            state.streak === 1);
+        // Display streak: visible today or the day after; a further miss resets.
+        const lastKey = keyB + 2;
+        check("streak display: visible on the completion day itself",
+            dailyDisplayStreak(state, lastKey) === 1);
+        check("streak display: still visible the next day (unbroken chain)",
+            dailyDisplayStreak(state, lastKey + 1) === 1);
+        check("streak display: a missed day resets the display to zero",
+            dailyDisplayStreak(state, lastKey + 2) === 0);
+        check("streak display: an empty state shows zero",
+            dailyDisplayStreak(emptyDailyState(), keyA) === 0);
+        // Month boundary: previous-key arithmetic crosses month ends.
+        check("streak calendar: previous-key arithmetic crosses month boundaries",
+            dailyPreviousDateKey(20270201) === 20270131
+            && dailyPreviousDateKey(20270301) === 20270228);
+    }
+
+    // -- Persistence round-trip ----------------------------------------------------
+    {
+        const storage = mockStorage();
+        const state = emptyDailyState();
+        recordDailyCompletion(state, keyA, 754, "expert");
+        recordDailyCompletion(state, keyB, 612, "expert");
+        writeDailyState(storage, state);
+        check("daily persistence: the documented key is sudoku.daily",
+            DAILY_STORAGE_KEY === "sudoku.daily");
+        const restored = readDailyState(storage);
+        check("daily persistence: round-trip preserves streak, last key, and results",
+            restored.streak === state.streak
+            && restored.lastCompletedKey === state.lastCompletedKey
+            && isDailyCompleted(restored, keyA) && isDailyCompleted(restored, keyB)
+            && dailyResultForDateKey(restored, keyB).seconds === 612);
+        // Corruption and schema mismatch degrade silently to the empty state.
+        storage.setItem(DAILY_STORAGE_KEY, "not json");
+        check("daily persistence: corrupted JSON degrades silently to the empty state",
+            readDailyState(storage).lastCompletedKey === null);
+        storage.setItem(DAILY_STORAGE_KEY, JSON.stringify({ version: 999, lastCompletedKey: keyA, streak: 5, results: {} }));
+        check("daily persistence: a foreign schema version degrades to the empty state",
+            readDailyState(storage).lastCompletedKey === null && readDailyState(storage).streak === 0);
+        // Write failures never throw.
+        const blocked = mockStorage({ throwOnWrite: true });
+        let writeThrew = false;
+        try {
+            writeDailyState(blocked, state);
+        } catch (error) {
+            writeThrew = true;
+        }
+        check("daily persistence: write failures degrade silently", !writeThrew);
+        check("daily persistence: absent storage reads as the empty state",
+            readDailyState(null).streak === 0);
+    }
+
+    // -- Share text and countdown helpers ------------------------------------------
+    check("daily share text matches the exact contract format",
+        dailyShareText(20270102, "Solved", 754, 5) === "Sudoku Daily — 2027-01-02 — Solved — 12:34 — 5 day streak",
+        dailyShareText(20270102, "Solved", 754, 5));
+    check("daily share text has no emoji grid characters",
+        !/[\u{1F300}-\u{1FAFF}\u{2B00}-\u{2BFF}\u{FE0F}]/u.test(dailyShareText(20270102, "Solved", 754, 5)));
+    check("daily share wording is the invariant contract form at any streak",
+        dailyShareText(20270102, "Solved", 60, 1).includes("1 day streak")
+        && dailyShareText(20270102, "Solved", 60, 0).includes("0 day streak"));
+    check("daily countdown: milliseconds to the next UTC midnight",
+        dailyMsUntilNextDay(Date.UTC(2027, 0, 2, 12, 0, 0)) === 12 * 3600000
+        && dailyMsUntilNextDay(Date.UTC(2027, 0, 2, 0, 0, 0)) === 86400000);
+}
+
 async function main() {
     // Pure Node unit coverage of the pre-generation module runs first: it
     // needs no browser, so its evidence stands even where Chromium is
@@ -2165,6 +2374,8 @@ async function main() {
     runHintAnalyzerUnitTests();
 
     runEndgameUnitTests();
+
+    runDailyUnitTests();
 
     fs.mkdirSync(SHOT_DIR, { recursive: true });
     const chromiumBinary = process.argv.includes("--chromium")
@@ -2240,7 +2451,8 @@ async function main() {
                 const raw = window.localStorage.getItem("sudoku.game");
                 if (!raw) return false;
                 const parsed = JSON.parse(raw);
-                return parsed.version === 2 && parsed.difficulty === "medium"
+                return parsed.version === 3 && parsed.difficulty === "medium"
+                    && parsed.dailyKey === null
                     && Array.isArray(parsed.puzzle) && parsed.puzzle.length === 9
                     && Array.isArray(parsed.candidates) && parsed.candidates.length === 81;
             })()`) === true);

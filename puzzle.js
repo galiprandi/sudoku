@@ -678,6 +678,86 @@ function analyzeHint(grid) {
     return null;
 }
 
+// ---------------------------------------------------------------------------
+// Daily challenge derivation
+// ---------------------------------------------------------------------------
+//
+// The daily challenge is fully deterministic and offline: every player
+// worldwide gets the same puzzle on the same UTC date. The derivation is
+// pure arithmetic on the date key (the YYYYMMDD integer of the UTC date):
+//
+//   - SEED: the date key multiplied by the Knuth multiplicative constant
+//     2654435761, taken mod 2^32. The multiplier is odd, so the mapping is
+//     a bijection — no two distinct date keys ever share a seed. A result
+//     of exactly 0 is remapped to a fixed non-zero constant, because
+//     generatePuzzle treats a zero seed as "unseeded random".
+//   - DIFFICULTY: fixed per ISO weekday, a non-decreasing ramp through the
+//     week (documented in PRODUCT.md and DESIGN.md):
+//       Monday easy, Tuesday medium, Wednesday hard,
+//       Thursday expert, Friday expert, Saturday expert, Sunday master.
+//
+// generateDailyPuzzle never throws for any valid date key: generation
+// already has bounded retries inside generatePuzzle, and the one fallback
+// rule here re-runs the same difficulty with the seed XORed by the golden
+// ratio constant 0x9e3779b9 should the primary seed ever exhaust them.
+
+// Index 0 is Sunday (matching Date.getUTCDay), through index 6 (Saturday).
+const DAILY_DIFFICULTY_BY_WEEKDAY = [
+    "master",   // Sunday
+    "easy",     // Monday
+    "medium",   // Tuesday
+    "hard",     // Wednesday
+    "expert",   // Thursday
+    "expert",   // Friday
+    "expert"    // Saturday
+];
+
+// The UTC date key (YYYYMMDD integer) for a timestamp in milliseconds.
+function utcDateKeyFromTime(timeMs) {
+    const date = new Date(timeMs);
+    return date.getUTCFullYear() * 10000 + (date.getUTCMonth() + 1) * 100 + date.getUTCDate();
+}
+
+// The ISO weekday (0 = Sunday … 6 = Saturday, the Date.getUTCDay encoding)
+// of a date key, derived by round-tripping through the UTC epoch — pure
+// arithmetic, no locale or timezone involvement.
+function weekdayFromDateKey(dateKey) {
+    const year = Math.floor(dateKey / 10000);
+    const month = Math.floor((dateKey % 10000) / 100);
+    const day = dateKey % 100;
+    return new Date(Date.UTC(year, month - 1, day)).getUTCDay();
+}
+
+function dailyDifficultyForDateKey(dateKey) {
+    return DAILY_DIFFICULTY_BY_WEEKDAY[weekdayFromDateKey(dateKey)];
+}
+
+function dailySeedForDateKey(dateKey) {
+    const seed = (dateKey * 2654435761) >>> 0;
+    // generatePuzzle treats 0 as "no seed" (unseeded random); remap the
+    // impossible-in-practice zero to a fixed non-zero constant so the
+    // daily contract is deterministic for every conceivable date key.
+    return seed === 0 ? 0x9e3779b9 : seed;
+}
+
+/**
+ * Generate the daily challenge puzzle for a UTC date key (YYYYMMDD int).
+ * Deterministic worldwide: same date key → same difficulty, same seed,
+ * same puzzle. Never throws for a valid date key — see the fallback rule
+ * above. The generator is injectable for fast unit coverage of the
+ * fallback rule.
+ */
+function generateDailyPuzzle(dateKey, generateFn) {
+    const generate = typeof generateFn === "function" ? generateFn : generatePuzzle;
+    const difficulty = dailyDifficultyForDateKey(dateKey);
+    const seed = dailySeedForDateKey(dateKey);
+    try {
+        return generate(difficulty, seed);
+    } catch (error) {
+        return generate(difficulty, (seed ^ 0x9e3779b9) >>> 0);
+    }
+}
+
 if (typeof module !== "undefined" && module.exports) {
     module.exports = {
         SUDOKU_PUZZLE,
@@ -691,5 +771,11 @@ if (typeof module !== "undefined" && module.exports) {
         createRng,
         DIFFICULTY_BANDS,
         analyzeHint,
+        DAILY_DIFFICULTY_BY_WEEKDAY,
+        utcDateKeyFromTime,
+        weekdayFromDateKey,
+        dailyDifficultyForDateKey,
+        dailySeedForDateKey,
+        generateDailyPuzzle,
     };
 }

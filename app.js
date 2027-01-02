@@ -11,17 +11,22 @@ const MISTAKE_LIMIT = 3;
 const GAME_STORAGE_KEY = "sudoku.game";
 // Version 2 adds the mistake policy the game is played under: a count at
 // the classic limit is only a lost game in classic mode, so validation
-// needs the policy to judge the mistake count. Version-1 saves are
-// silently discarded (they fall through to a fresh game), exactly like
-// any other invalid save.
-const GAME_SCHEMA_VERSION = 2;
+// needs the policy to judge the mistake count. Version 3 adds the daily
+// challenge marker: the UTC date key of the daily the game belongs to, or
+// null for an ordinary game. Older-version saves are silently discarded
+// (they fall through to a fresh game), exactly like any other invalid save.
+const GAME_SCHEMA_VERSION = 3;
 
+// "daily" is a pseudo-difficulty used only as the statistics row of the
+// daily challenge mode; it never labels a generated puzzle (daily puzzles
+// carry their weekday-mapped difficulty plus the dailyKey marker).
 const DIFFICULTY_DISPLAY_NAMES = {
     easy: "Easy",
     medium: "Medium",
     hard: "Hard",
     expert: "Expert",
-    master: "Master"
+    master: "Master",
+    daily: "Daily"
 };
 
 function isValidGrid(grid) {
@@ -76,6 +81,11 @@ function isValidSavedGame(saved) {
     if (!Number.isInteger(saved.hintsUsed) || saved.hintsUsed < 0) {
         return false;
     }
+    // The daily marker (v3): the UTC date key of the daily challenge this
+    // game belongs to, or null for an ordinary difficulty game.
+    if (saved.dailyKey !== null && !Number.isInteger(saved.dailyKey)) {
+        return false;
+    }
     if (!Number.isInteger(saved.mistakeCount) || saved.mistakeCount < 0) {
         return false;
     }
@@ -116,7 +126,8 @@ function snapshotGameState(state) {
         mistakePolicy: state.mistakePolicy,
         hintsUsed: Number.isInteger(state.hintsUsed) ? state.hintsUsed : 0,
         elapsedSeconds: state.elapsedSeconds,
-        difficulty: state.difficulty
+        difficulty: state.difficulty,
+        dailyKey: state.dailyKey === undefined ? null : state.dailyKey
     };
 }
 
@@ -402,6 +413,168 @@ function recordGameEnd(stats, difficulty, outcome, solveSeconds, hintsUsed, poli
     return stats;
 }
 // ---- End of personal statistics --------------------------------------------
+
+// ---- Daily challenge ---------------------------------------------------------
+// The daily challenge: one deterministic puzzle per UTC date, played at most
+// once per day, with a consecutive-days streak. Deliberately self-contained
+// and pure like the persistence block: extracted and unit-tested by
+// test-offline.js with a mocked storage. Nothing in this block references
+// the DOM, mutable game state, or Date — the date key (the YYYYMMDD integer
+// of the UTC date) is always passed in, and puzzle derivation (seed,
+// weekday difficulty mapping, the never-throws fallback) lives in puzzle.js
+// as the generateDailyPuzzle contract. One JSON object under the
+// localStorage key "sudoku.daily" (schema-versioned) carries the day state;
+// every storage failure degrades silently: the day simply never locks and
+// the streak never accumulates — play is never affected.
+//
+// The streak is the count of consecutive completed daily challenges ending
+// at the most recent completion: completing today increments it when
+// yesterday was completed, otherwise it restarts at 1; the displayed streak
+// is zero whenever the last completed day is neither today nor yesterday
+// (a missed day resets it). No shame UI — just the number.
+const DAILY_STORAGE_KEY = "sudoku.daily";
+const DAILY_SCHEMA_VERSION = 1;
+
+function emptyDailyState() {
+    return { lastCompletedKey: null, streak: 0, results: {} };
+}
+
+// The previous calendar day of a YYYYMMDD key as a key itself, via a UTC
+// epoch round-trip (no timezone involvement). Exported for the streak
+// rule and the once-per-day tests.
+function dailyPreviousDateKey(dateKey) {
+    const year = Math.floor(dateKey / 10000);
+    const month = Math.floor((dateKey % 10000) / 100);
+    const day = dateKey % 100;
+    const previous = new Date(Date.UTC(year, month - 1, day) - 86400000);
+    return previous.getUTCFullYear() * 10000 + (previous.getUTCMonth() + 1) * 100 + previous.getUTCDate();
+}
+
+// A date key formatted as the share/entry surface ISO string "YYYY-MM-DD".
+function dailyFormatDateKey(dateKey) {
+    const year = Math.floor(dateKey / 10000);
+    const month = Math.floor((dateKey % 10000) / 100);
+    const day = dateKey % 100;
+    return `${String(year).padStart(4, "0")}-${String(month).padStart(2, "0")}-${String(day).padStart(2, "0")}`;
+}
+
+// Milliseconds from the given clock time until the next UTC midnight —
+// the countdown to tomorrow's daily. Pure arithmetic on the injected now.
+function dailyMsUntilNextDay(nowMs) {
+    return 86400000 - (((nowMs % 86400000) + 86400000) % 86400000);
+}
+
+function isValidDailyResult(result) {
+    return result && typeof result === "object" && !Array.isArray(result)
+        && Number.isFinite(result.seconds) && result.seconds >= 0
+        && typeof result.difficulty === "string" && result.difficulty !== "";
+}
+
+function isValidDailyState(parsed) {
+    return parsed && typeof parsed === "object" && !Array.isArray(parsed)
+        && parsed.version === DAILY_SCHEMA_VERSION
+        && (parsed.lastCompletedKey === null || Number.isInteger(parsed.lastCompletedKey))
+        && Number.isInteger(parsed.streak) && parsed.streak >= 0
+        && parsed.results && typeof parsed.results === "object" && !Array.isArray(parsed.results)
+        && Object.keys(parsed.results).every((key) => isValidDailyResult(parsed.results[key]));
+}
+
+function readDailyState(storage) {
+    if (!storage) {
+        return emptyDailyState();
+    }
+    try {
+        const raw = storage.getItem(DAILY_STORAGE_KEY);
+        if (!raw) {
+            return emptyDailyState();
+        }
+        const parsed = JSON.parse(raw);
+        if (!isValidDailyState(parsed)) {
+            return emptyDailyState();
+        }
+        return {
+            lastCompletedKey: parsed.lastCompletedKey,
+            streak: parsed.streak,
+            results: Object.assign({}, parsed.results)
+        };
+    } catch (error) {
+        // Unavailable storage or corrupted JSON: the day never locks and
+        // the streak is zero — silent degradation by contract.
+        return emptyDailyState();
+    }
+}
+
+function writeDailyState(storage, state) {
+    if (!storage) {
+        return;
+    }
+    try {
+        storage.setItem(DAILY_STORAGE_KEY, JSON.stringify({
+            version: DAILY_SCHEMA_VERSION,
+            lastCompletedKey: state.lastCompletedKey,
+            streak: state.streak,
+            results: state.results
+        }));
+    } catch (error) {
+        // Unavailable, blocked, or full storage: the daily simply does not
+        // persist — the game never depends on it.
+    }
+}
+
+function isDailyCompleted(state, dateKey) {
+    return Boolean(state && state.results && state.results[String(dateKey)]);
+}
+
+function dailyResultForDateKey(state, dateKey) {
+    if (!state || !state.results) {
+        return null;
+    }
+    return state.results[String(dateKey)] || null;
+}
+
+// The displayed streak: the stored count whenever the last completed day
+// is today or yesterday (the chain is unbroken), zero otherwise — the
+// missed-day reset falls out of the calendar itself, no timers involved.
+function dailyDisplayStreak(state, todayKey) {
+    if (!state || !Number.isInteger(state.lastCompletedKey) || !Number.isInteger(state.streak)) {
+        return 0;
+    }
+    if (state.lastCompletedKey === todayKey || state.lastCompletedKey === dailyPreviousDateKey(todayKey)) {
+        return state.streak;
+    }
+    return 0;
+}
+
+// The one completion point: records today's result and updates the streak.
+// Completing today continues the chain when yesterday was the last
+// completed day (increment) and restarts it otherwise (back to 1);
+// re-completing the same day is a no-op for the streak. Pure: mutates and
+// returns the given state, performing no IO itself.
+function recordDailyCompletion(state, dateKey, seconds, difficulty) {
+    if (!state || typeof state !== "object") {
+        state = emptyDailyState();
+    }
+    if (!isDailyCompleted(state, dateKey)) {
+        state.streak = state.lastCompletedKey === dailyPreviousDateKey(dateKey)
+            ? state.streak + 1
+            : 1;
+        state.lastCompletedKey = dateKey;
+    }
+    state.results[String(dateKey)] = {
+        seconds: Math.max(0, Math.floor(Number.isFinite(seconds) ? seconds : 0)),
+        difficulty: String(difficulty)
+    };
+    return state;
+}
+
+// The daily share payload, exact contract:
+//   "Sudoku Daily — 2027-01-02 — Solved — 12:34 — 5 day streak"
+// No emoji grid (this app has no share grids anywhere); the "day streak"
+// wording is invariant per the contract ("5 day streak", not "5 days").
+function dailyShareText(dateKey, outcome, seconds, streak) {
+    return `Sudoku Daily — ${dailyFormatDateKey(dateKey)} — ${outcome} — ${formatElapsedTime(seconds)} — ${streak} day streak`;
+}
+// ---- End of daily challenge -------------------------------------------------
 
 // ---- Notes power tools -----------------------------------------------------
 // Deliberately self-contained and pure (no DOM, no mutable game state) so
@@ -741,6 +914,10 @@ const difficultyLabel = document.getElementById("difficulty-label");
 const difficultyPicker = document.getElementById("difficulty-picker");
 const difficultyCancelButton = document.getElementById("difficulty-cancel");
 const difficultyOptionButtons = Array.from(document.querySelectorAll(".difficulty-option"));
+const dailyOptionButton = document.getElementById("daily-option");
+const dailyCompletedPanel = document.getElementById("daily-completed-panel");
+const dailyCompletedResultElement = document.getElementById("daily-completed-result");
+const dailyCountdownElement = document.getElementById("daily-countdown");
 const mistakePolicyOptionButtons = Array.from(document.querySelectorAll(".mistake-policy-option"));
 const lossOverlay = document.getElementById("loss-overlay");
 const lossShareResultButton = document.getElementById("loss-share-result");
@@ -754,6 +931,7 @@ const winShareAppButton = document.getElementById("win-share-app");
 const winShareStatusElement = document.getElementById("win-share-status");
 const winTimeElement = document.getElementById("win-time");
 const winDifficultyLineElement = document.getElementById("win-difficulty-line");
+const winDailyStreakElement = document.getElementById("win-daily-streak");
 const winNoteElement = document.getElementById("win-note");
 const lossSummaryElement = document.getElementById("loss-summary");
 const lossSoCloseElement = document.getElementById("loss-so-close");
@@ -946,6 +1124,10 @@ let currentDifficulty = DEFAULT_DIFFICULTY;
 // Givens count of the active puzzle: computed once when the puzzle is
 // applied and cached, so share text never recomputes it per share.
 let currentGivensCount = 0;
+// The daily challenge the ACTIVE game belongs to: the UTC date key
+// (YYYYMMDD integer) of the day, or null for an ordinary difficulty game.
+// Persisted in the save (schema v3) so a reload keeps the daily identity.
+let currentDailyKey = null;
 
 const entries = SUDOKU_PUZZLE.map((row) => row.slice());
 const candidates = Array.from({ length: 81 }, () => new Set());
@@ -1253,7 +1435,8 @@ function performSave() {
         // still anchored in timerStartedAt, so a reload never loses the
         // visible-accruing seconds between the 5-second piggyback writes.
         elapsedSeconds: currentElapsedSeconds(),
-        difficulty: currentDifficulty
+        difficulty: currentDifficulty,
+        dailyKey: currentDailyKey
     }));
 }
 
@@ -1367,8 +1550,17 @@ function resetTimer() {
 document.addEventListener("visibilitychange", () => {
     if (document.hidden) {
         pauseTimerAccrual();
+        // The countdown never runs hidden: hiding the tab stops the
+        // interval, exactly like the solve timer's accrual philosophy.
+        stopDailyCountdown();
     } else {
         resumeTimerAccrual();
+        // Becoming visible refreshes the picker's daily state (a UTC
+        // midnight rollover while hidden unlocks the new day) and — when
+        // the completed panel is live — restarts the countdown.
+        if (!difficultyPicker.hidden) {
+            refreshDailyPickerState();
+        }
     }
 });
 
@@ -1671,6 +1863,27 @@ function render() {
     winSurface.hidden = !(solved && !gameLost);
     // The win surface's quiet result line echoes the share payload,
     // including the per-game hint count ("no hints" when zero).
+    // Personal statistics update exactly once per game, at the moment its
+    // end state is entered — solved or lost, never during play. Storage
+    // failures inside writeStats degrade silently: statistics simply do
+    // not accumulate and play is never affected.
+    if (gameLost && !wasGameLost) {
+        writeStats(gameStorage(), recordGameEnd(readStats(gameStorage()), dailyStatsDifficultyKey(), "lost", elapsedSeconds, hintsUsed, mistakePolicy));
+    } else if (solved && !gameLost && !wasSolved) {
+        // The documented statistics rule: counter/free solves count as
+        // solved but never affect best times — enforced in recordGameEnd.
+        writeStats(gameStorage(), recordGameEnd(readStats(gameStorage()), dailyStatsDifficultyKey(), "solved", elapsedSeconds, hintsUsed, mistakePolicy));
+        // The once-per-day completion mark: solving the daily records the
+        // day as completed, increments the streak, and locks the day —
+        // the picker's daily affordance becomes the result/countdown
+        // panel until the next UTC midnight.
+        if (currentDailyKey !== null) {
+            const dailyState = readDailyState(gameStorage());
+            writeDailyState(gameStorage(), recordDailyCompletion(dailyState, currentDailyKey, elapsedSeconds, currentDifficulty));
+        }
+    }
+
+
     if (solved && !gameLost) {
         winResultLineElement.textContent = resultShareText();
     }
@@ -1688,6 +1901,17 @@ function render() {
         winDifficultyLineElement.textContent = headline.difficultyLine;
         winNoteElement.textContent = headline.note;
     }
+    // The daily streak line on the win surface: only a daily solve carries
+    // it — "5 day streak", no shame UI, just the number. The streak shown
+    // already counts today's completion (the stats/completion write above
+    // ran first in this same render).
+    if (solved && !gameLost && currentDailyKey !== null) {
+        const streak = dailyDisplayStreak(readDailyState(gameStorage()), currentDailyKey);
+        winDailyStreakElement.textContent = `${streak} day streak`;
+        winDailyStreakElement.hidden = false;
+    } else {
+        winDailyStreakElement.hidden = true;
+    }
 
     // Loss overlay factual copy: difficulty + elapsed summary, plus the
     // conditional near-complete closing line.
@@ -1702,18 +1926,6 @@ function render() {
     // count is at the limit, which the restore validation already discards.
     if (solved && !gameLost && !wasSolved) {
         clearSavedGame(gameStorage());
-    }
-
-    // Personal statistics update exactly once per game, at the moment its
-    // end state is entered — solved or lost, never during play. Storage
-    // failures inside writeStats degrade silently: statistics simply do
-    // not accumulate and play is never affected.
-    if (gameLost && !wasGameLost) {
-        writeStats(gameStorage(), recordGameEnd(readStats(gameStorage()), currentDifficulty, "lost", elapsedSeconds, hintsUsed, mistakePolicy));
-    } else if (solved && !gameLost && !wasSolved) {
-        // The documented statistics rule: counter/free solves count as
-        // solved but never affect best times — enforced in recordGameEnd.
-        writeStats(gameStorage(), recordGameEnd(readStats(gameStorage()), currentDifficulty, "solved", elapsedSeconds, hintsUsed, mistakePolicy));
     }
 
     // On entering an end state, focus moves to the one recovery or next
@@ -2015,8 +2227,14 @@ function applyGeneratedGame(generated) {
     currentPuzzle = generated.puzzle;
     currentSolution = generated.solution;
     currentDifficulty = generated.difficulty;
+    // The daily identity is NOT carried by the generated puzzle object:
+    // callers set it through applyGeneratedGame's options. A plain new
+    // game is never a daily.
+    currentDailyKey = generated.dailyKey || null;
     currentGivensCount = generated.puzzle.flat().filter((value) => value !== 0).length;
-    difficultyLabel.textContent = DIFFICULTY_DISPLAY_NAMES[currentDifficulty] || currentDifficulty;
+    difficultyLabel.textContent = currentDailyKey !== null
+        ? `Daily — ${DIFFICULTY_DISPLAY_NAMES[currentDifficulty] || currentDifficulty}`
+        : DIFFICULTY_DISPLAY_NAMES[currentDifficulty] || currentDifficulty;
     resetGameState();
     // A new game abandons the old puzzle wholesale: its history is
     // meaningless across puzzles, so the stack clears with the board.
@@ -2049,6 +2267,34 @@ function startNewGame(difficulty) {
     puzzlePregenerator.schedule();
 }
 
+// The current UTC date key (YYYYMMDD integer) — the one clock read of the
+// daily contract, isolated so every other daily computation is pure.
+function currentDailyDateKey() {
+    return utcDateKeyFromTime(Date.now());
+}
+
+// Start today's daily challenge. The once-per-day lock is enforced by the
+// picker (the affordance is replaced by the result/countdown panel once
+// completed), but the guard is repeated here so no path can replay a
+// completed day. Generation uses the date-derived deterministic seed and
+// the weekday-mapped difficulty from puzzle.js and can never throw; the
+// daily never consumes or refills the idle pre-generation slot, which
+// belongs to ordinary difficulty games only.
+function startDailyGame() {
+    const dateKey = currentDailyDateKey();
+    if (isDailyCompleted(readDailyState(gameStorage()), dateKey)) {
+        return;
+    }
+    statsCard.hidden = true;
+    statsCardTrigger = null;
+    const generated = generateDailyPuzzle(dateKey);
+    generated.dailyKey = dateKey;
+    applyGeneratedGame(generated);
+    // The difficulty preference is deliberately untouched: the daily is a
+    // mode, not a difficulty choice, and the next ordinary new game keeps
+    // the player's remembered difficulty.
+}
+
 // Sharing lives only on end-of-game surfaces: a loss overlay or a solved
 // surface is the only place the outcome exists to share, and the play-time
 // interface carries no share affordances of any kind. Both payloads work
@@ -2056,7 +2302,21 @@ function startNewGame(difficulty) {
 // clipboard fallback needs no network. Every failure degrades to a quiet
 // status line — never an error, never a dead button.
 
+// Daily challenge games report into the dedicated "daily" row of the
+// statistics table rather than the weekday-mapped difficulty row: the
+// daily is a mode with its own difficulty cadence.
+function dailyStatsDifficultyKey() {
+    return currentDailyKey !== null ? "daily" : currentDifficulty;
+}
+
 function resultShareText() {
+    if (currentDailyKey !== null) {
+        const outcome = gameLost ? "Lost" : "Solved";
+        // A lost daily never completes the day: the streak shown is the
+        // display streak of the persisted state (today not yet completed).
+        const streak = dailyDisplayStreak(readDailyState(gameStorage()), currentDailyKey);
+        return dailyShareText(currentDailyKey, outcome, currentElapsedSeconds(), streak);
+    }
     const difficultyName = DIFFICULTY_DISPLAY_NAMES[currentDifficulty] || currentDifficulty;
     const outcome = gameLost ? "Lost" : "Solved";
     const now = new Date();
@@ -2225,6 +2485,62 @@ function requestHint() {
 
 // ---- End of staged hint system ----------------------------------------------
 
+// ---- Daily countdown (visibility-gated) ------------------------------------
+// The countdown to tomorrow's daily exists only while the difficulty
+// picker is open and today's daily is completed. It follows the solve
+// timer's visibility philosophy exactly: the interval runs only while the
+// picker is visible and the page is not hidden — hiding the tab stops it,
+// and closing the picker always clears it, so no hidden interval ever runs.
+let dailyCountdownIntervalId = null;
+
+function stopDailyCountdown() {
+    if (dailyCountdownIntervalId !== null) {
+        clearInterval(dailyCountdownIntervalId);
+        dailyCountdownIntervalId = null;
+    }
+}
+
+function updateDailyCountdown() {
+    const remaining = dailyMsUntilNextDay(Date.now());
+    const totalSeconds = Math.floor(remaining / 1000);
+    const hours = Math.floor(totalSeconds / 3600);
+    const minutes = Math.floor((totalSeconds % 3600) / 60);
+    const seconds = totalSeconds % 60;
+    dailyCountdownElement.textContent = `Next daily in ${hours}:${String(minutes).padStart(2, "0")}:${String(seconds).padStart(2, "0")}`;
+}
+
+function startDailyCountdown() {
+    stopDailyCountdown();
+    if (document.hidden) {
+        return;
+    }
+    updateDailyCountdown();
+    dailyCountdownIntervalId = setInterval(updateDailyCountdown, 1000);
+}
+
+// The picker's daily affordance: the playable option while today is
+// uncompleted, the completed panel (today's result + countdown) after.
+// Called every time the picker opens so a UTC midnight rollover between
+// openings is always reflected.
+function refreshDailyPickerState() {
+    const dateKey = currentDailyDateKey();
+    const state = readDailyState(gameStorage());
+    const result = dailyResultForDateKey(state, dateKey);
+    if (result) {
+        dailyOptionButton.hidden = true;
+        dailyCompletedPanel.hidden = false;
+        dailyCompletedResultElement.textContent =
+            `Daily Challenge — ${dailyFormatDateKey(dateKey)} — Solved — ${formatElapsedTime(result.seconds)}`;
+        startDailyCountdown();
+    } else {
+        dailyCompletedPanel.hidden = true;
+        dailyOptionButton.hidden = false;
+        dailyOptionButton.textContent =
+            `Daily Challenge — ${DIFFICULTY_DISPLAY_NAMES[dailyDifficultyForDateKey(dateKey)]}`;
+        stopDailyCountdown();
+    }
+}
+
 function openDifficultyPicker(trigger) {
     // Mark the current difficulty so the player recognizes it instead of
     // recalling it (aria-current plus a visual cue from the stylesheet).
@@ -2246,11 +2562,13 @@ function openDifficultyPicker(trigger) {
     }
     difficultyPickerTrigger = trigger;
     difficultyPicker.hidden = false;
+    refreshDailyPickerState();
     const activeOption = difficultyOptionButtons.find((button) => button.dataset.difficulty === currentDifficulty);
     (activeOption || difficultyOptionButtons[0]).focus();
 }
 
 function closeDifficultyPicker() {
+    stopDailyCountdown();
     difficultyPicker.hidden = true;
     const trigger = difficultyPickerTrigger;
     difficultyPickerTrigger = null;
@@ -2262,6 +2580,7 @@ function closeDifficultyPicker() {
 // Dismiss the picker without moving focus: used for clicks that land
 // outside it (the click target keeps its own focus).
 function dismissDifficultyPicker() {
+    stopDailyCountdown();
     difficultyPicker.hidden = true;
     difficultyPickerTrigger = null;
 }
@@ -2733,12 +3052,23 @@ document.addEventListener("click", (event) => {
 difficultyCancelButton.addEventListener("click", closeDifficultyPicker);
 for (const optionButton of difficultyOptionButtons) {
     optionButton.addEventListener("click", () => {
+        stopDailyCountdown();
         difficultyPicker.hidden = true;
         difficultyPickerTrigger = null;
         startNewGame(optionButton.dataset.difficulty);
         focusFirstEmptyCell();
     });
 }
+// The daily option starts today's daily challenge: deterministic per UTC
+// date, once per day (the picker replaces this button with the
+// result/countdown panel once the day is completed).
+dailyOptionButton.addEventListener("click", () => {
+    stopDailyCountdown();
+    difficultyPicker.hidden = true;
+    difficultyPickerTrigger = null;
+    startDailyGame();
+    focusFirstEmptyCell();
+});
 // The mistake-policy group inside the picker: selecting a mode persists
 // the preference silently (defaulting behavior for all future games) and,
 // because the policy is a per-game rules contract, applies it to the
@@ -2899,7 +3229,10 @@ function restoreGameState(saved) {
     currentPuzzle = saved.puzzle.map((row) => row.slice());
     currentSolution = saved.solution.map((row) => row.slice());
     currentDifficulty = saved.difficulty;
-    difficultyLabel.textContent = DIFFICULTY_DISPLAY_NAMES[currentDifficulty] || currentDifficulty;
+    currentDailyKey = Number.isInteger(saved.dailyKey) ? saved.dailyKey : null;
+    difficultyLabel.textContent = currentDailyKey !== null
+        ? `Daily — ${DIFFICULTY_DISPLAY_NAMES[currentDifficulty] || currentDifficulty}`
+        : DIFFICULTY_DISPLAY_NAMES[currentDifficulty] || currentDifficulty;
     for (let row = 0; row < 9; row += 1) {
         entries[row] = saved.values[row].slice();
     }
