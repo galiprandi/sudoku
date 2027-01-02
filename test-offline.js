@@ -863,6 +863,220 @@ function runStatsUnitTests() {
     }
 }
 
+// ---- Daily Challenge unit tests --------------------------------------------
+// The Daily Challenge module in app.js is a deliberately self-contained pure
+// block (between the "Daily challenge" markers). It is extracted here and
+// exercised against a mock of window.localStorage with injected dates — no
+// browser needed — covering date-seed determinism, the weekday difficulty
+// mapping, the once-per-day lock, streak increment/reset, and the
+// persistence round-trip.
+
+function loadDailyModule() {
+    const source = fs.readFileSync(path.join(ROOT, "app.js"), "utf8");
+    const start = source.indexOf("// ---- Daily challenge");
+    const end = source.indexOf("// ---- End of daily challenge");
+    if (start === -1 || end === -1) {
+        throw new Error("daily challenge block markers not found in app.js");
+    }
+    const block = source.slice(start, end);
+    return new Function(`${block}
+        return { DAILY_STORAGE_KEY, DAILY_SCHEMA_VERSION, DAILY_WEEKDAY_DIFFICULTIES,
+            dailyDifficultyForUtcDate, dailySeedForUtcDate, dailyDateStringForUtcDate,
+            isValidDailyRecord, emptyDailyRecord, readDailyRecord, writeDailyRecord,
+            addDaysToDateString, completeDailyRecord, generateDailyGame };`)();
+}
+
+function runDailyUnitTests() {
+    console.log("\n== Daily Challenge unit tests (mock localStorage, injected dates, no browser) ==");
+    const daily = loadDailyModule();
+    const {
+        DAILY_STORAGE_KEY, dailyDifficultyForUtcDate, dailySeedForUtcDate,
+        dailyDateStringForUtcDate, emptyDailyRecord, readDailyRecord, writeDailyRecord,
+        addDaysToDateString, completeDailyRecord, generateDailyGame
+    } = daily;
+    const { generatePuzzle } = require("./puzzle.js");
+
+    const utcDate = (dateString) => new Date(`${dateString}T00:00:00Z`);
+
+    // -- Weekday difficulty mapping: the documented pattern, one known date
+    //    per weekday (all Mondays are equivalent — the mapping depends only
+    //    on the UTC weekday). ------------------------------------------------
+    {
+        // 2027-01-03 is a Sunday; the week then runs Sunday through Saturday.
+        const expectations = {
+            "2027-01-03": "master",  // Sunday
+            "2027-01-04": "easy",    // Monday
+            "2027-01-05": "medium",  // Tuesday
+            "2027-01-06": "hard",    // Wednesday
+            "2027-01-07": "expert",  // Thursday
+            "2027-01-08": "expert",  // Friday
+            "2027-01-09": "expert"   // Saturday
+        };
+        const mismatches = Object.entries(expectations)
+            .filter(([dateString, expected]) => dailyDifficultyForUtcDate(utcDate(dateString)) !== expected);
+        check("daily unit: the documented weekday difficulty mapping holds for all seven weekdays",
+            mismatches.length === 0, JSON.stringify(mismatches));
+    }
+
+    // -- Date-seed determinism: same date, same puzzle; different date,
+    //    different puzzle. Real generator end-to-end. -------------------------
+    {
+        const first = generateDailyGame(utcDate("2027-01-04"), generatePuzzle);
+        const second = generateDailyGame(utcDate("2027-01-04"), generatePuzzle);
+        check("daily unit: the same UTC date generates the identical puzzle",
+            JSON.stringify(first.puzzle) === JSON.stringify(second.puzzle)
+            && JSON.stringify(first.solution) === JSON.stringify(second.solution)
+            && first.seed === second.seed
+            && first.difficulty === second.difficulty,
+            JSON.stringify({ seed: first.seed, difficulty: first.difficulty }));
+        const other = generateDailyGame(utcDate("2027-01-05"), generatePuzzle);
+        check("daily unit: a different UTC date generates a different puzzle",
+            JSON.stringify(first.puzzle) !== JSON.stringify(other.puzzle));
+        check("daily unit: the seed is the YYYYMMDD integer of the UTC date",
+            dailySeedForUtcDate(utcDate("2027-01-04")) === 20270104
+            && dailySeedForUtcDate(utcDate("2027-12-31")) === 20271231);
+        check("daily unit: generation carries the UTC date string and daily marker",
+            first.daily === true && first.date === "2027-01-04");
+        check("daily unit: the weekday difficulty is applied to generation",
+            first.difficulty === "easy" && other.difficulty === "medium",
+            JSON.stringify({ monday: first.difficulty, tuesday: other.difficulty }));
+    }
+
+    // -- Generation never throws across a wide range of dates ------------------
+    {
+        let threw = false;
+        try {
+            // Cover every weekday across multiple weeks and a leap day.
+            for (const dateString of [
+                "2027-01-03", "2027-01-04", "2027-01-05", "2027-01-06",
+                "2027-01-07", "2027-01-08", "2027-01-09",
+                "2028-02-29", "2027-02-14", "2027-06-15"
+            ]) {
+                generateDailyGame(utcDate(dateString), generatePuzzle);
+            }
+        } catch (error) {
+            threw = true;
+        }
+        check("daily unit: generation never throws for any tested date (fallback keeps it safe)",
+            threw === false);
+    }
+
+    // -- Fallback seed rule: if the primary seed ever fails, the deterministic
+    //    xor-folded fallback seed is used — still identical worldwide. ---------
+    {
+        const failingOnce = (difficulty, seed) => {
+            if (seed === 20270104) {
+                throw new Error("simulated bounded-retry exhaustion");
+            }
+            return generatePuzzle(difficulty, seed);
+        };
+        const generated = generateDailyGame(utcDate("2027-01-04"), failingOnce);
+        check("daily unit: a failing primary seed degrades to the deterministic fallback seed",
+            generated.seed === (20270104 ^ 0x5d1a1) && Array.isArray(generated.puzzle),
+            JSON.stringify({ seed: generated.seed }));
+    }
+
+    // -- Once-per-day completion lock --------------------------------------------
+    {
+        const record = emptyDailyRecord();
+        const first = completeDailyRecord(record, "2027-01-04", 300);
+        check("daily unit: the first completion of a day is completable",
+            first.completable === true && first.record.lastCompleted === "2027-01-04");
+        const second = completeDailyRecord(first.record, "2027-01-04", 200);
+        check("daily unit: a second completion of the same day is locked (not completable)",
+            second.completable === false && second.record.streak === first.record.streak);
+        check("daily unit: the completion time is recorded for today's-result display",
+            first.record.lastTimeSeconds === 300);
+    }
+
+    // -- Streak increment on consecutive days --------------------------------------
+    {
+        let record = emptyDailyRecord();
+        record = completeDailyRecord(record, "2027-01-04", 100).record;
+        check("daily unit: the first completion starts the streak at 1", record.streak === 1);
+        record = completeDailyRecord(record, "2027-01-05", 100).record;
+        check("daily unit: a consecutive-day completion increments the streak",
+            record.streak === 2);
+        record = completeDailyRecord(record, "2027-01-06", 100).record;
+        check("daily unit: a third consecutive day increments again", record.streak === 3);
+    }
+
+    // -- Streak reset on a missed day -----------------------------------------------
+    {
+        let record = emptyDailyRecord();
+        record = completeDailyRecord(record, "2027-01-04", 100).record;
+        record = completeDailyRecord(record, "2027-01-05", 100).record;
+        // 2027-01-06 is missed; the next completion restarts the streak at 1.
+        record = completeDailyRecord(record, "2027-01-07", 100).record;
+        check("daily unit: a missed day resets the streak to 1",
+            record.streak === 1 && record.lastCompleted === "2027-01-07");
+    }
+
+    // -- Month/year boundary arithmetic ----------------------------------------------
+    {
+        check("daily unit: date arithmetic crosses month boundaries",
+            addDaysToDateString("2027-02-01", -1) === "2027-01-31"
+            && addDaysToDateString("2027-01-01", -1) === "2026-12-31");
+        let record = emptyDailyRecord();
+        record = completeDailyRecord(record, "2026-12-31", 100).record;
+        record = completeDailyRecord(record, "2027-01-01", 100).record;
+        check("daily unit: the streak survives the year boundary",
+            record.streak === 2);
+    }
+
+    // -- Persistence round-trip -------------------------------------------------------
+    {
+        const storage = mockStorage();
+        writeDailyRecord(storage, completeDailyRecord(emptyDailyRecord(), "2027-01-04", 432).record);
+        const restored = readDailyRecord(storage);
+        check("daily unit: the record round-trips through localStorage",
+            restored.lastCompleted === "2027-01-04" && restored.streak === 1
+            && restored.lastTimeSeconds === 432,
+            JSON.stringify(restored));
+        check("daily unit: the record lives under the single documented key",
+            DAILY_STORAGE_KEY === "sudoku.daily" && storage.data.has(DAILY_STORAGE_KEY));
+    }
+
+    // -- Silent degradation --------------------------------------------------------------
+    {
+        const storage = mockStorage();
+        storage.setItem(DAILY_STORAGE_KEY, "{broken json");
+        const restored = readDailyRecord(storage);
+        check("daily unit: corrupted JSON degrades silently to the empty record",
+            restored.lastCompleted === null && restored.streak === 0);
+        storage.setItem(DAILY_STORAGE_KEY, JSON.stringify({ version: 99, lastCompleted: "x", streak: -1 }));
+        check("daily unit: a wrong-schema record degrades silently to the empty record",
+            readDailyRecord(storage).streak === 0);
+        const blockedWrite = mockStorage({ throwOnWrite: true });
+        let threw = false;
+        try {
+            writeDailyRecord(blockedWrite, emptyDailyRecord());
+        } catch (error) {
+            threw = true;
+        }
+        check("daily unit: write failures degrade silently",
+            threw === false && blockedWrite.data.has(DAILY_STORAGE_KEY) === false);
+        const blockedRead = mockStorage({ throwOnRead: true });
+        let readThrew = false;
+        try {
+            readDailyRecord(blockedRead);
+        } catch (error) {
+            readThrew = true;
+        }
+        check("daily unit: read failures degrade silently",
+            readThrew === false);
+        check("daily unit: absent storage degrades silently",
+            readDailyRecord(null).streak === 0 && readDailyRecord(undefined).lastCompleted === null);
+    }
+
+    // -- UTC date formatting ---------------------------------------------------------------
+    {
+        check("daily unit: the UTC date string is zero-padded yyyy-mm-dd",
+            dailyDateStringForUtcDate(utcDate("2027-01-04")) === "2027-01-04"
+            && dailyDateStringForUtcDate(utcDate("2027-11-29")) === "2027-11-29");
+    }
+}
+
 // ---- Main ------------------------------------------------------------------
 
 async function main() {
@@ -874,6 +1088,8 @@ async function main() {
     runPersistenceUnitTests();
 
     runStatsUnitTests();
+
+    runDailyUnitTests();
     fs.mkdirSync(SHOT_DIR, { recursive: true });
     const chromiumBinary = process.argv.includes("--chromium")
         ? process.argv[process.argv.indexOf("--chromium") + 1]
