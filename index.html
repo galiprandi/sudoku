@@ -60,6 +60,7 @@
             <p id="win-result-line" class="win-result-line"></p>
             <p id="win-time" class="win-time"></p>
             <p id="win-difficulty-line" class="win-difficulty-line"></p>
+            <p id="win-daily-streak" class="win-daily-streak" hidden></p>
             <p id="win-note" class="win-note"></p>
             <button id="win-new-game-button" class="primary-button" type="button">New game</button>
             <button id="win-share-result" class="share-button" type="button">Share result</button>
@@ -84,6 +85,13 @@
         </div>
         <div id="difficulty-picker" class="difficulty-picker" role="dialog" aria-labelledby="difficulty-picker-title" hidden>
             <p class="difficulty-picker__title" id="difficulty-picker-title">New game</p>
+            <div class="daily-challenge" id="daily-challenge">
+                <button type="button" class="daily-option" id="daily-option" data-daily="true">Daily Challenge</button>
+                <div id="daily-completed-panel" class="daily-completed-panel" hidden>
+                    <p id="daily-completed-result" class="daily-completed-result"></p>
+                    <p id="daily-countdown" class="daily-countdown"></p>
+                </div>
+            </div>
             <div class="difficulty-picker__buttons">
                 <button type="button" class="difficulty-option" data-difficulty="easy">Easy</button>
                 <button type="button" class="difficulty-option" data-difficulty="medium">Medium</button>
