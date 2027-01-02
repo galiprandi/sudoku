@@ -373,6 +373,101 @@ function buildLossSummary(difficulty, elapsedSeconds) {
     return `${displayName} — ${formatElapsedTime(elapsedSeconds)}`;
 }
 // ---- End of endgame moments --------------------------------------------------
+// ---- Undo/redo history -----------------------------------------------------
+// Unlimited undo/redo over player mutations, deliberately self-contained
+// and pure like the persistence block: extracted and unit-tested by
+// test-offline.js. Nothing in this block references the DOM, mutable game
+// state, or storage; the wiring below adapts it to the live game.
+//
+// The unit of history is a CHANGE SET: the full list of primitive cell
+// mutations one player action caused. A primitive is { index, kind,
+// before, after } where kind is "value" (the cell's digit) or "note" (one
+// candidate digit). Grouping is essential: a correct digit placement
+// auto-erases that digit from the pencil notes of its empty peer cells,
+// and undoing the placement must restore those notes — they are part of
+// the same atomic user-visible step. Batching them into one change set is
+// exactly what guarantees that restoration.
+//
+// What is captured: digit placements (correct and mistaken — including
+// the peer-note cleanups), erase, and note toggles.
+// What is NOT captured: restarts (restart is not undoable) and new games
+// (a new game clears the history outright). Selection, notes-mode state,
+// timer, and pause are not state mutations and are never in the history.
+//
+// THE MISTAKE RULE — undo never un-counts a mistake. A mistake is a fact
+// about what happened during play, not a state of the board: mistakeCount
+// and gameLost are completely outside the undoable state. Undoing a wrong
+// digit removes the digit but leaves the counted mistake untouched.
+//
+// Memory is bounded by the mutation size, not by any entry cap: every
+// change set carries at most 1 value primitive plus at most ~20 note
+// primitives of small integers, so even tens of thousands of entries
+// stay within a few megabytes. "Unlimited" therefore means unlimited in
+// practice: no artificial depth cap.
+function createHistory() {
+    return { undoStack: [], redoStack: [] };
+}
+
+function cloneHistoryPrimitive(primitive) {
+    return {
+        index: primitive.index, kind: primitive.kind,
+        before: primitive.before, after: primitive.after,
+        digit: primitive.digit === undefined ? null : primitive.digit
+    };
+}
+
+function cloneChangeSet(changeSet) {
+    return changeSet.map(cloneHistoryPrimitive);
+}
+
+// Record one atomic player mutation. Recording invalidates the redo
+// stack: redo is only ever the exact inverse of the undo just performed,
+// so any new mutation abandons the abandoned future.
+function recordHistoryChange(history, changeSet) {
+    history.undoStack.push(cloneChangeSet(changeSet));
+    history.redoStack = [];
+}
+
+function canUndoHistory(history) {
+    return history.undoStack.length > 0;
+}
+
+function canRedoHistory(history) {
+    return history.redoStack.length > 0;
+}
+
+// Undo pops the newest change set and returns the primitives to APPLY to
+// the live state — that is, the inverse patch. Redo is symmetric. The
+// caller applies the primitives and re-renders; the history module itself
+// never touches game state.
+function undoHistory(history) {
+    if (!canUndoHistory(history)) {
+        return null;
+    }
+    const changeSet = history.undoStack.pop();
+    history.redoStack.push(changeSet);
+    return changeSet.map((primitive) => ({
+        index: primitive.index, kind: primitive.kind,
+        before: primitive.after, after: primitive.before,
+        digit: primitive.digit
+    }));
+}
+
+function redoHistory(history) {
+    if (!canRedoHistory(history)) {
+        return null;
+    }
+    const changeSet = history.redoStack.pop();
+    history.undoStack.push(changeSet);
+    return cloneChangeSet(changeSet);
+}
+
+function clearHistory(history) {
+    history.undoStack = [];
+    history.redoStack = [];
+}
+// ---- End of undo/redo history ----------------------------------------------
+
 // Long-press threshold for the pad note-toggle gesture: long enough that a
 // deliberate tap never trips it, short enough for fast expert play.
 const LONG_PRESS_MS = 450;
@@ -410,6 +505,8 @@ const controlNewGameButton = document.getElementById("control-new-game");
 const controlRestartButton = document.getElementById("control-restart");
 const controlPauseButton = document.getElementById("control-pause");
 const controlShareButton = document.getElementById("control-share");
+const controlUndoButton = document.getElementById("control-undo");
+const controlRedoButton = document.getElementById("control-redo");
 const controlHintButton = document.getElementById("control-hint");
 const playShareStatusElement = document.getElementById("play-share-status");
 const pauseOverlay = document.getElementById("pause-overlay");
@@ -627,6 +724,72 @@ let difficultyPickerTrigger = null;
 // Whether the game is paused (pause overlay visible). While paused all
 // board and pad input is ignored and the timer is frozen.
 let gamePaused = false;
+
+// The live undo/redo history: one entry per atomic player mutation
+// (placement with its peer-note cleanups, erase, note toggle). Restart
+// is never recorded; a new game clears the stack. The history is an
+// in-memory structure only — persisted saves deliberately do NOT carry
+// it, so a restored game always starts with a clean, never-corrupted
+// history (restored games cannot have corrupted history because they
+// have none).
+const gameHistory = createHistory();
+
+// ---- Primitive mutation collectors/appliers --------------------------------
+// Every player mutation funnels through these helpers so the history entry
+// and the live state can never disagree. The collector shapes below mirror
+// the pure history block: { index, kind: "value" | "note", before, after }.
+function collectSetValue(changeSet, index, digit) {
+    const row = Math.floor(index / 9);
+    const column = index % 9;
+    // A no-op mutation (the same digit again, or erasing an empty cell)
+    // records nothing: history entries only ever carry real changes.
+    if (entries[row][column] !== digit) {
+        changeSet.push({ index, kind: "value", before: entries[row][column], after: digit });
+    }
+    entries[row][column] = digit;
+}
+
+function collectClearCellCandidates(changeSet, index) {
+    const cellCandidates = candidates[index];
+    for (const digit of cellCandidates) {
+        changeSet.push({ index, kind: "note", before: true, after: false, digit });
+    }
+    cellCandidates.clear();
+}
+
+function collectDeleteCandidate(changeSet, index, digit) {
+    if (candidates[index].has(digit)) {
+        changeSet.push({ index, kind: "note", before: true, after: false, digit });
+        candidates[index].delete(digit);
+    }
+}
+
+function collectToggleCandidate(changeSet, index, digit) {
+    const cellCandidates = candidates[index];
+    if (cellCandidates.has(digit)) {
+        changeSet.push({ index, kind: "note", before: true, after: false, digit });
+        cellCandidates.delete(digit);
+    } else {
+        changeSet.push({ index, kind: "note", before: false, after: true, digit });
+        cellCandidates.add(digit);
+    }
+}
+
+// Apply a patch (the primitive list returned by undoHistory/redoHistory)
+// to the live state. "before"/"after" on a note primitive encode presence.
+function applyHistoryPatch(patch) {
+    for (const primitive of patch) {
+        const row = Math.floor(primitive.index / 9);
+        const column = primitive.index % 9;
+        if (primitive.kind === "value") {
+            entries[row][column] = primitive.after;
+        } else if (primitive.after) {
+            candidates[primitive.index].add(primitive.digit);
+        } else {
+            candidates[primitive.index].delete(primitive.digit);
+        }
+    }
+}
 
 // Endgame-moment wiring state: the index of the last digit placed (the
 // cascade origin), the fatal-mistake cell for the loss sweep, and the
@@ -975,11 +1138,12 @@ function toggleCandidate(index, digit) {
         return;
     }
 
-    const cellCandidates = candidates[index];
-    if (cellCandidates.has(digit)) {
-        cellCandidates.delete(digit);
-    } else {
-        cellCandidates.add(digit);
+    // A note toggle is one atomic player mutation: the primitive list is
+    // exactly one note primitive.
+    const changeSet = [];
+    collectToggleCandidate(changeSet, index, digit);
+    if (changeSet.length > 0) {
+        recordHistoryChange(gameHistory, changeSet);
     }
     scheduleSave();
 }
@@ -992,12 +1156,14 @@ function clearCandidates(index) {
 // being a valid note in every empty peer cell (same row, column, or 3x3
 // box). Filled and given cells keep their (irrelevant) notes untouched;
 // nothing here moves focus, changes geometry, or counts as a mistake.
-function clearPeerCandidates(index, digit) {
+// Every deletion is collected into the placement's change set, so undoing
+// the placement restores exactly the notes it erased.
+function clearPeerCandidates(changeSet, index, digit) {
     for (let other = 0; other < 81; other += 1) {
         if (other !== index
             && cellValue(other) === 0
             && sharesUnitWith(index, other)) {
-            candidates[other].delete(digit);
+            collectDeleteCandidate(changeSet, other, digit);
         }
     }
 }
@@ -1291,6 +1457,16 @@ function render() {
     }
     wasGameLost = gameLost;
     wasSolved = solved && !gameLost;
+    // Undo/redo controls reflect the stack boundaries on every render:
+    // disabled (with aria-disabled) exactly when there is nothing to undo
+    // or redo — or when the board is locked by an end state, since no end
+    // state can be undone.
+    const undoEnabled = !boardLocked && !gamePaused && canUndoHistory(gameHistory);
+    const redoEnabled = !boardLocked && !gamePaused && canRedoHistory(gameHistory);
+    controlUndoButton.disabled = !undoEnabled;
+    controlUndoButton.setAttribute("aria-disabled", String(!undoEnabled));
+    controlRedoButton.disabled = !redoEnabled;
+    controlRedoButton.setAttribute("aria-disabled", String(!redoEnabled));
     updateNumberPad();
 }
 
@@ -1308,12 +1484,18 @@ function enterDigit(digit) {
         return;
     }
 
-    const row = Math.floor(selectedIndex / 9);
-    const column = selectedIndex % 9;
-    entries[row][column] = digit;
-    clearCandidates(selectedIndex);
+    // The whole placement is ONE atomic history entry: the value primitive,
+    // the cleared notes of the cell itself, and — for correct digits — every
+    // peer-note cleanup. Undoing the placement restores all of it, including
+    // the auto-erased peer notes.
+    const changeSet = [];
+    collectSetValue(changeSet, selectedIndex, digit);
+    collectClearCellCandidates(changeSet, selectedIndex);
 
     if (digit !== solutionValue(selectedIndex)) {
+        // THE MISTAKE RULE: the mistake count is a fact, not a state. It is
+        // recorded outside the history, so undoing the wrong digit never
+        // un-counts it — and can never resurrect a lost game.
         mistakeCount += 1;
         gameLost = mistakeCount >= MISTAKE_LIMIT;
         if (gameLost) {
@@ -1325,11 +1507,14 @@ function enterDigit(digit) {
     } else {
         // The cascade waves outward from the last correct placement.
         lastEntryIndex = selectedIndex;
-        clearPeerCandidates(selectedIndex, digit);
+        clearPeerCandidates(changeSet, selectedIndex, digit);
         // Successful placement: a short confirmation tick.
         vibrate(10);
     }
 
+    if (changeSet.length > 0) {
+        recordHistoryChange(gameHistory, changeSet);
+    }
     scheduleSave();
     render();
 }
@@ -1339,10 +1524,41 @@ function clearEntry() {
         return;
     }
 
-    const row = Math.floor(selectedIndex / 9);
-    const column = selectedIndex % 9;
-    entries[row][column] = 0;
-    clearCandidates(selectedIndex);
+    const changeSet = [];
+    collectSetValue(changeSet, selectedIndex, 0);
+    collectClearCellCandidates(changeSet, selectedIndex);
+    if (changeSet.length > 0) {
+        recordHistoryChange(gameHistory, changeSet);
+    }
+    scheduleSave();
+    render();
+}
+
+// Undo/redo apply the inverse/forward patch of one atomic player mutation
+// to the live state. They never touch the mistake count (mistakes are
+// facts, not states — see the history block), the timer, or the selection.
+function undoLastChange() {
+    if (boardLocked || gamePaused) {
+        return;
+    }
+    const patch = undoHistory(gameHistory);
+    if (!patch) {
+        return;
+    }
+    applyHistoryPatch(patch);
+    scheduleSave();
+    render();
+}
+
+function redoLastChange() {
+    if (boardLocked || gamePaused) {
+        return;
+    }
+    const patch = redoHistory(gameHistory);
+    if (!patch) {
+        return;
+    }
+    applyHistoryPatch(patch);
     scheduleSave();
     render();
 }
@@ -1481,6 +1697,9 @@ function focusFirstEmptyCell() {
 
 function restartGame() {
     resetGameState();
+    // Restart is NOT undoable: the history resets with the board, so a
+    // restart can never be walked back and the redo stack never survives it.
+    clearHistory(gameHistory);
     // The restart overwrites the save: the stored state is now this same
     // puzzle in its pristine starting position, so a reload resumes the
     // restarted game rather than the abandoned attempt.
@@ -1496,6 +1715,9 @@ function applyGeneratedGame(generated) {
     currentGivensCount = generated.puzzle.flat().filter((value) => value !== 0).length;
     difficultyLabel.textContent = DIFFICULTY_DISPLAY_NAMES[currentDifficulty] || currentDifficulty;
     resetGameState();
+    // A new game abandons the old puzzle wholesale: its history is
+    // meaningless across puzzles, so the stack clears with the board.
+    clearHistory(gameHistory);
     // A new game overwrites whatever was saved before: the old in-progress
     // puzzle is deliberately abandoned the moment the new one exists.
     scheduleSave();
@@ -2061,6 +2283,15 @@ controlShareButton.addEventListener("click", () => {
     shareProgress(playShareStatusElement);
 });
 
+controlUndoButton.addEventListener("click", () => {
+    undoLastChange();
+    restoreCellFocus();
+});
+controlRedoButton.addEventListener("click", () => {
+    redoLastChange();
+    restoreCellFocus();
+});
+
 controlHintButton.addEventListener("click", () => {
     requestHint();
     // The hint control keeps focus: staging feedback is visual on the
@@ -2074,6 +2305,24 @@ document.addEventListener("keydown", (event) => {
     if ((event.key === "p" || event.key === "P") && difficultyPicker.hidden) {
         event.preventDefault();
         togglePause();
+    }
+});
+
+// Undo/redo shortcuts work globally, not only when the board has focus:
+// Ctrl+Z / Cmd+Z undo, Ctrl+Y / Cmd+Y and Ctrl+Shift+Z / Cmd+Shift+Z redo.
+// While paused or in a finished game the guards inside undo/redo make the
+// keys inert, exactly like the disabled buttons.
+document.addEventListener("keydown", (event) => {
+    if (!(event.ctrlKey || event.metaKey) || event.altKey || !difficultyPicker.hidden || !statsCard.hidden) {
+        return;
+    }
+    const lowerKey = typeof event.key === "string" ? event.key.toLowerCase() : "";
+    if (lowerKey === "z" && !event.shiftKey) {
+        event.preventDefault();
+        undoLastChange();
+    } else if (lowerKey === "y" || (lowerKey === "z" && event.shiftKey)) {
+        event.preventDefault();
+        redoLastChange();
     }
 });
 
@@ -2100,6 +2349,13 @@ function restoreGameState(saved) {
     gameLost = false;
     notesMode = false;
     boardLocked = false;
+    // The persisted save deliberately does not carry the undo history: a
+    // restored game starts with a clean stack. That is the corruption-proof
+    // choice — history primitives reference exact cell indexes of one live
+    // session, so serializing them across a reload would risk replaying
+    // mutations against a diverged board; an empty history can never
+    // corrupt anything.
+    clearHistory(gameHistory);
     lastEntryIndex = null;
     pendingLossCellIndex = null;
     updateTimerDisplay();

@@ -530,6 +530,17 @@ h1 {
     margin: 0 0 var(--space-1);
 }
 
+/* Undo/redo row: two quiet outline buttons directly under the main
+   control row, same button tokens, always in the layout from initial
+   load so geometry never moves. */
+.history-controls {
+    display: grid;
+    grid-template-columns: repeat(2, 1fr);
+    gap: var(--space-2);
+    width: 100%;
+    margin: 0 0 var(--space-2);
+}
+
 .control-button {
     min-height: 44px;
     padding: var(--space-1) var(--space-2);
@@ -552,6 +563,15 @@ h1 {
 .control-button--active {
     color: var(--accent-deep);
     background: var(--accent-tint);
+}
+
+/* Undo/redo at a stack boundary (or in an end state): quiet muted disabled
+   look, same slot and geometry — controls never move. */
+.control-button:disabled {
+    color: var(--ink-muted);
+    border-color: var(--line);
+    cursor: default;
+    opacity: 0.6;
 }
 
 /* Mid-game share status: reserved-height quiet line under the control
@@ -914,6 +934,106 @@ noscript {
     display: block;
     padding: var(--space-4);
     text-align: center;
+}
+
+/* Viewports up to 900px tall (compact phones through small desktop
+   windows): the undo/redo row costs vertical space, so the input cluster
+   and the reserved lines yield it back — slightly tighter pad digits
+   (still ≥44px touch targets), narrower pad gaps, leaner reserved lines.
+   These are static layout values, never state-driven, so the stable
+   geometry contract is untouched; taller viewports keep the original
+   generous rhythm. */
+@media (max-height: 900px) {
+    .pad-button,
+    .notes-toggle {
+        min-height: 44px;
+    }
+
+    .number-pad {
+        gap: 6px;
+    }
+
+    .status-message {
+        min-height: 1.3em;
+        margin: var(--space-1) 0;
+    }
+
+    /* In the solved state the status line is absorbed (zero height in the
+       default rules too — the baseline endgame contract); the override is
+       what the compact win layout actually wins back. */
+    .status-message--absorbed {
+        min-height: 0;
+        margin: 0;
+    }
+
+    .play-controls {
+        margin-bottom: var(--space-1);
+    }
+
+    /* The undo/redo row's own separation comes from the reserved share
+       status line beneath it; dropping its bottom margin is what keeps
+       the compact solved state inside one screen with both control rows
+       present. Static layout, never state-driven. */
+    .history-controls {
+        margin-bottom: 0;
+    }
+
+    .play-share-status {
+        min-height: 1em;
+        margin-bottom: 0;
+    }
+
+    /* The win surface appears exactly once per game and only when the pad
+       is already inert: in compact viewports its rows tighten (never below
+       readable sizes) so the solved state still fits one screen with the
+       undo/redo row present — the stable-geometry endgame clause. */
+    .win-surface.win-surface {
+        margin-bottom: var(--space-1);
+    }
+
+    .win-time.win-time {
+        font-size: 1.25rem;
+    }
+
+    /* The result line (hint-inclusive share echo) is one extra full-width
+       row on the win surface: in compact viewports it shares the surface's
+       tightest phone treatment so the whole celebration block — now one
+       row taller than the original two-line surface — still fits one
+       screen with the undo/redo row present. Static layout values only. */
+    .win-surface .win-result-line {
+        font-size: 0.75rem;
+        line-height: 1;
+    }
+
+    .win-surface .win-note {
+        font-size: 0.8rem;
+        line-height: 1;
+    }
+
+    .win-surface .win-difficulty-line {
+        font-size: 0.85rem;
+        line-height: 1;
+    }
+
+    /* The hero time yields its last pixels in compact viewports: still the
+       visually largest element on the surface (well above the factual
+       lines beneath it), exactly inside the stable-geometry endgame clause. */
+    .win-surface .win-time {
+        font-size: 1.15rem;
+    }
+
+    .win-surface .share-button,
+    .win-surface .primary-button {
+        min-height: 36px;
+    }
+
+    /* Row gaps inside the celebration block tighten to hairlines in compact
+       viewports: the five stacked rows still read as one block, and the
+       recovered pixels are exactly what keeps the solved state — win
+       surface, both control rows, and the inert pad — inside one screen. */
+    .win-surface.win-surface {
+        gap: 1px;
+    }
 }
 
 /* Short viewports (compact phones, small browser windows): tighten the
