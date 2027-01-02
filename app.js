@@ -9,7 +9,12 @@
 // game simply continues in memory.
 const MISTAKE_LIMIT = 3;
 const GAME_STORAGE_KEY = "sudoku.game";
-const GAME_SCHEMA_VERSION = 1;
+// Version 2 adds the mistake policy the game is played under: a count at
+// the classic limit is only a lost game in classic mode, so validation
+// needs the policy to judge the mistake count. Version-1 saves are
+// silently discarded (they fall through to a fresh game), exactly like
+// any other invalid save.
+const GAME_SCHEMA_VERSION = 2;
 
 const DIFFICULTY_DISPLAY_NAMES = {
     easy: "Easy",
@@ -62,11 +67,23 @@ function isValidSavedGame(saved) {
             return false;
         }
     }
+    // The mistake policy the game was played under (v2). Anything unknown
+    // is invalid; a missing policy never validates, so v1 saves fall
+    // through to a fresh game like any other invalid save.
+    if (saved.mistakePolicy !== "classic" && saved.mistakePolicy !== "counter" && saved.mistakePolicy !== "free") {
+        return false;
+    }
     if (!Number.isInteger(saved.hintsUsed) || saved.hintsUsed < 0) {
         return false;
     }
-    if (!Number.isInteger(saved.mistakeCount) || saved.mistakeCount < 0 || saved.mistakeCount >= MISTAKE_LIMIT) {
-        // A mistake count at the limit is a lost game: restore fresh instead.
+    if (!Number.isInteger(saved.mistakeCount) || saved.mistakeCount < 0) {
+        return false;
+    }
+    // A mistake count at the classic limit is a lost game — but only in
+    // classic mode, where mistakes can end the game. Counter and free mode
+    // games are never lost to mistakes, so their counts restore at any
+    // value; in classic mode a count at the limit restores fresh instead.
+    if (saved.mistakePolicy === "classic" && saved.mistakeCount >= MISTAKE_LIMIT) {
         return false;
     }
     if (typeof saved.elapsedSeconds !== "number"
@@ -96,6 +113,7 @@ function snapshotGameState(state) {
         values: state.values.map((row) => row.slice()),
         candidates: state.candidates.map((cellCandidates) => [...cellCandidates].sort((a, b) => a - b)),
         mistakeCount: state.mistakeCount,
+        mistakePolicy: state.mistakePolicy,
         hintsUsed: Number.isInteger(state.hintsUsed) ? state.hintsUsed : 0,
         elapsedSeconds: state.elapsedSeconds,
         difficulty: state.difficulty
@@ -142,6 +160,108 @@ function clearSavedGame(storage) {
     }
 }
 // ---- End of game-state persistence ----------------------------------------
+
+// ---- Mistake policy --------------------------------------------------------
+// The mistake-policy setting, deliberately self-contained and pure like the
+// persistence block above: extracted and unit-tested by test-offline.js with
+// a mocked storage. Three modes serve casual and hardcore players:
+//   classic — the incumbent behavior: wrong entries count as mistakes, the
+//     game is lost at the third, the loss overlay appears. Default.
+//   counter — unlimited play: mistakes are still counted and shown, but the
+//     game is never lost to them (no loss overlay, ever).
+//   free — no correctness checking during play at all: no mistake increment,
+//     no incorrect-entry highlighting; conflicts against givens still show
+//     because they are deterministic, independent of the solution.
+// The policy is one string under the localStorage key "sudoku.mistakePolicy";
+// every storage failure degrades silently and the mode simply defaults to
+// classic. Pure helpers below encode the behavioral consequences so both
+// the live game and the unit tests share one source of truth.
+const MISTAKE_POLICY_STORAGE_KEY = "sudoku.mistakePolicy";
+const MISTAKE_POLICIES = ["classic", "counter", "free"];
+const DEFAULT_MISTAKE_POLICY = "classic";
+
+function isValidMistakePolicy(policy) {
+    return MISTAKE_POLICIES.includes(policy);
+}
+
+function readStoredMistakePolicy(storage) {
+    if (!storage) {
+        return DEFAULT_MISTAKE_POLICY;
+    }
+    try {
+        const stored = storage.getItem(MISTAKE_POLICY_STORAGE_KEY);
+        if (stored && isValidMistakePolicy(stored)) {
+            return stored;
+        }
+    } catch (error) {
+        // Unavailable or blocked storage: the classic default applies.
+    }
+    return DEFAULT_MISTAKE_POLICY;
+}
+
+function persistMistakePolicy(storage, policy) {
+    if (!storage || !isValidMistakePolicy(policy)) {
+        return;
+    }
+    try {
+        storage.setItem(MISTAKE_POLICY_STORAGE_KEY, policy);
+    } catch (error) {
+        // Unavailable or blocked storage: the game still works, the
+        // preference simply does not survive the session.
+    }
+}
+
+// Behavioral consequences of a policy, expressed as pure predicates so the
+// live wiring and the unit tests can never drift apart:
+//   correctness checking is live in classic and counter, absent in free;
+//   a loss by mistakes is only possible in classic;
+//   in free mode the peer-note cleanup uses the played digit regardless of
+//   correctness — encoded in enterDigit itself, which uses the played digit
+//   for cleanup whenever correctness checking is off.
+function mistakePolicyChecksCorrectness(policy) {
+    return policy !== "free";
+}
+
+function mistakePolicyCanLose(policy) {
+    return policy === "classic";
+}
+
+// The label appended to the win line and share text when the mode is not
+// classic ("— free play" / "— counted play"); classic carries no suffix
+// because it is the unchanged default behavior.
+function mistakePolicyShareSuffix(policy) {
+    if (policy === "free") {
+        return " — free play";
+    }
+    if (policy === "counter") {
+        return " — counted play";
+    }
+    return "";
+}
+
+// Statistics rule: solved games in counter/free modes count as solved but
+// never affect best times. Best-time updates are therefore gated on classic.
+function mistakePolicyCountsForBestTime(policy) {
+    return policy === "classic";
+}
+
+// The mistake/game-over decision for one digit entry, shared verbatim by
+// the live enterDigit wiring and the unit tests: given the policy, the
+// mistake count so far, and whether the digit matches the solution,
+// returns the new count and whether the game is lost. Free mode never
+// counts and never loses; counter counts but never loses; classic counts
+// and loses at the limit.
+function mistakeEntryOutcome(policy, mistakeCount, correct) {
+    if (!mistakePolicyChecksCorrectness(policy) || correct) {
+        return { mistakeCount, gameLost: false };
+    }
+    const nextCount = mistakeCount + 1;
+    return {
+        mistakeCount: nextCount,
+        gameLost: mistakePolicyCanLose(policy) && nextCount >= MISTAKE_LIMIT
+    };
+}
+// ---- End of mistake policy --------------------------------------------------
 
 // ---- Personal statistics ---------------------------------------------------
 // Local-only personal statistics, deliberately self-contained and pure like
@@ -250,9 +370,12 @@ function clearStats(storage) {
 // seconds; hintsUsed is the number of hints consumed in that game. A solved
 // game updates started/solved/best/total/streak; a lost game updates
 // started/lost and resets the streak; both accumulate the hints-used
-// counter. Pure: mutates and returns the given stats object, performing no
-// IO itself.
-function recordGameEnd(stats, difficulty, outcome, solveSeconds, hintsUsed) {
+// counter. The optional policy argument (the mistake policy the game was
+// played under, defaulting to classic) enforces the documented rule:
+// solved games in counter/free modes count as solved but never affect
+// best times. Pure: mutates and returns the given stats object, performing
+// no IO itself.
+function recordGameEnd(stats, difficulty, outcome, solveSeconds, hintsUsed, policy = "classic") {
     if (!stats || typeof stats !== "object" || !DIFFICULTY_DISPLAY_NAMES[difficulty]) {
         return stats;
     }
@@ -266,9 +389,11 @@ function recordGameEnd(stats, difficulty, outcome, solveSeconds, hintsUsed) {
         const seconds = Math.max(0, Math.floor(Number.isFinite(solveSeconds) ? solveSeconds : 0));
         entry.solved += 1;
         entry.totalSolveSeconds += seconds;
-        entry.bestSeconds = entry.bestSeconds === null
-            ? seconds
-            : Math.min(entry.bestSeconds, seconds);
+        if (mistakePolicyCountsForBestTime(policy)) {
+            entry.bestSeconds = entry.bestSeconds === null
+                ? seconds
+                : Math.min(entry.bestSeconds, seconds);
+        }
         entry.streak += 1;
     } else if (outcome === "lost") {
         entry.lost += 1;
@@ -325,10 +450,17 @@ function cascadeStaggerDelays(origin) {
 // quiet and factual — no exclamation marks, no emoji.
 function buildWinHeadline(options) {
     const displayName = DIFFICULTY_DISPLAY_NAMES[options.difficulty] || options.difficulty;
+    // The mode suffix follows the win line whenever the policy is not
+    // classic (the unchanged default carries no label), exactly as the
+    // share text does.
     return {
         time: formatElapsedTime(options.elapsedSeconds),
-        difficultyLine: `Solved — ${displayName}`,
-        note: options.mistakeCount === 0 ? "Flawless." : "Solved."
+        difficultyLine: `Solved — ${displayName}${mistakePolicyShareSuffix(options.policy || "classic")}`,
+        // "Flawless." only exists where correctness is checked: free play
+        // never counts mistakes, so zero means nothing there.
+        note: options.mistakeCount === 0 && mistakePolicyChecksCorrectness(options.policy || "classic")
+            ? "Flawless."
+            : "Solved."
     };
 }
 
@@ -484,6 +616,7 @@ const difficultyLabel = document.getElementById("difficulty-label");
 const difficultyPicker = document.getElementById("difficulty-picker");
 const difficultyCancelButton = document.getElementById("difficulty-cancel");
 const difficultyOptionButtons = Array.from(document.querySelectorAll(".difficulty-option"));
+const mistakePolicyOptionButtons = Array.from(document.querySelectorAll(".mistake-policy-option"));
 const lossOverlay = document.getElementById("loss-overlay");
 const lossShareResultButton = document.getElementById("loss-share-result");
 const lossShareAppButton = document.getElementById("loss-share-app");
@@ -694,6 +827,11 @@ const candidates = Array.from({ length: 81 }, () => new Set());
 const cells = [];
 let selectedIndex = null;
 let mistakeCount = 0;
+// The mistake policy of the ACTIVE game: read from storage (defaulting to
+// classic) at load and snapshotted into every new game. Changing the
+// picker setting updates both the stored preference and — mid-game — the
+// active game, since the policy is a per-game rules contract.
+let mistakePolicy = readStoredMistakePolicy(typeof window !== "undefined" ? gameStorage() : null);
 // Hints consumed in the active game: counted per game, persisted in the
 // save, reported on the win surface and in share text, and accumulated into
 // the per-difficulty statistics counter when the game ends.
@@ -979,6 +1117,7 @@ function performSave() {
         values: entries,
         candidates,
         mistakeCount,
+        mistakePolicy,
         hintsUsed,
         // Persist the full current elapsed time, including any stretch
         // still anchored in timerStartedAt, so a reload never loses the
@@ -1211,15 +1350,23 @@ function sharesUnitWith(firstIndex, secondIndex) {
 }
 
 // True when the cell's non-zero digit is duplicated in its row, column, or
-// 3x3 box — regardless of whether the digits are givens or user entries.
+// 3x3 box. In classic and counter modes duplication counts regardless of
+// whether the digits are givens or user entries. In free mode — where
+// entries are never correctness-checked — only conflicts against GIVENS
+// show: those are deterministic (the givens never move), whereas a
+// conflict between two free-play entries would be a correctness judgment
+// the mode deliberately withholds.
 function isConflicted(index) {
     const value = cellValue(index);
     if (value === 0) {
         return false;
     }
+    const freeMode = !mistakePolicyChecksCorrectness(mistakePolicy);
     for (let other = 0; other < 81; other += 1) {
         if (other !== index && cellValue(other) === value && sharesUnitWith(index, other)) {
-            return true;
+            if (!freeMode || isGiven(index) || isGiven(other)) {
+                return true;
+            }
         }
     }
     return false;
@@ -1253,10 +1400,13 @@ function updateCell(index) {
         }
     }
 
-    const incorrect = !given && value !== 0 && value !== solutionValue(index);
+    // Correctness highlighting follows the policy: free mode never marks
+    // an entry incorrect (and never correct either — there is no checking).
+    const checking = mistakePolicyChecksCorrectness(mistakePolicy);
+    const incorrect = checking && !given && value !== 0 && value !== solutionValue(index);
 
     button.classList.toggle("cell--given", given);
-    button.classList.toggle("cell--correct", !given && value !== 0 && value === solutionValue(index));
+    button.classList.toggle("cell--correct", checking && !given && value !== 0 && value === solutionValue(index));
     button.classList.toggle("cell--has-notes", showCandidates);
 
     button.classList.toggle("cell--error", incorrect);
@@ -1338,11 +1488,20 @@ function render() {
 
     // One quiet stakes signal at the last allowable mistake (F3): the
     // counter turns semantic-red and says what is left. The polite live
-    // region announces it.
-    const mistakesCritical = mistakeCount === MISTAKE_LIMIT - 1;
-    mistakeCounterElement.textContent = mistakesCritical
-        ? `Mistakes ${mistakeCount}/${MISTAKE_LIMIT} — one left`
-        : `Mistakes ${mistakeCount}/${MISTAKE_LIMIT}`;
+    // region announces it. The display follows the policy: classic shows
+    // the n/3 strike count, counter a bare count with no ceiling (the
+    // game is never lost to mistakes), free no mistakes at all — there is
+    // no checking, so there is nothing to count.
+    const mistakesCritical = mistakePolicy === "classic" && mistakeCount === MISTAKE_LIMIT - 1;
+    if (mistakePolicy === "free") {
+        mistakeCounterElement.textContent = "Free play";
+    } else if (mistakePolicy === "counter") {
+        mistakeCounterElement.textContent = `Mistakes ${mistakeCount}`;
+    } else {
+        mistakeCounterElement.textContent = mistakesCritical
+            ? `Mistakes ${mistakeCount}/${MISTAKE_LIMIT} — one left`
+            : `Mistakes ${mistakeCount}/${MISTAKE_LIMIT}`;
+    }
     mistakeCounterElement.classList.toggle("mistake-counter--critical", mistakesCritical);
     // The notes control is deliberately subdued: a static word label whose
     // state is carried by aria-pressed plus a quiet tint, never by changing
@@ -1389,7 +1548,8 @@ function render() {
         const headline = buildWinHeadline({
             difficulty: currentDifficulty,
             elapsedSeconds,
-            mistakeCount
+            mistakeCount,
+            policy: mistakePolicy
         });
         winTimeElement.textContent = headline.time;
         winDifficultyLineElement.textContent = headline.difficultyLine;
@@ -1416,9 +1576,11 @@ function render() {
     // failures inside writeStats degrade silently: statistics simply do
     // not accumulate and play is never affected.
     if (gameLost && !wasGameLost) {
-        writeStats(gameStorage(), recordGameEnd(readStats(gameStorage()), currentDifficulty, "lost", elapsedSeconds, hintsUsed));
+        writeStats(gameStorage(), recordGameEnd(readStats(gameStorage()), currentDifficulty, "lost", elapsedSeconds, hintsUsed, mistakePolicy));
     } else if (solved && !gameLost && !wasSolved) {
-        writeStats(gameStorage(), recordGameEnd(readStats(gameStorage()), currentDifficulty, "solved", elapsedSeconds, hintsUsed));
+        // The documented statistics rule: counter/free solves count as
+        // solved but never affect best times — enforced in recordGameEnd.
+        writeStats(gameStorage(), recordGameEnd(readStats(gameStorage()), currentDifficulty, "solved", elapsedSeconds, hintsUsed, mistakePolicy));
     }
 
     // On entering an end state, focus moves to the one recovery or next
@@ -1492,25 +1654,31 @@ function enterDigit(digit) {
     collectSetValue(changeSet, selectedIndex, digit);
     collectClearCellCandidates(changeSet, selectedIndex);
 
-    if (digit !== solutionValue(selectedIndex)) {
-        // THE MISTAKE RULE: the mistake count is a fact, not a state. It is
-        // recorded outside the history, so undoing the wrong digit never
-        // un-counts it — and can never resurrect a lost game.
-        mistakeCount += 1;
-        gameLost = mistakeCount >= MISTAKE_LIMIT;
-        if (gameLost) {
-            // The fatal cell carries the error sweep before the overlay.
-            pendingLossCellIndex = selectedIndex;
-        }
-        // A mistake is the more consequential signal: the longer buzz.
-        vibrate(20);
-    } else {
-        // The cascade waves outward from the last correct placement.
-        lastEntryIndex = selectedIndex;
+    const correct = digit === solutionValue(selectedIndex);
+    const outcome = mistakeEntryOutcome(mistakePolicy, mistakeCount, correct);
+    // THE MISTAKE RULE: the mistake count is a fact, not a state. It is
+    // recorded outside the history, so undoing the wrong digit never
+    // un-counts it — and can never resurrect a lost game.
+    mistakeCount = outcome.mistakeCount;
+    gameLost = outcome.gameLost;
+    if (correct || !mistakePolicyChecksCorrectness(mistakePolicy)) {
+        // The peer-note cleanup follows a correct placement in the checked
+        // modes; in free mode it uses the played digit regardless of
+        // correctness — the placement is the player's claim, and the
+        // notes bookkeeping follows it.
         clearPeerCandidates(changeSet, selectedIndex, digit);
-        // Successful placement: a short confirmation tick.
-        vibrate(10);
+    } else if (gameLost && !wasGameLost) {
+        // The fatal cell carries the error sweep before the overlay.
+        pendingLossCellIndex = selectedIndex;
     }
+    // The cascade waves outward from the last correct placement.
+    if (correct && mistakePolicyChecksCorrectness(mistakePolicy)) {
+        lastEntryIndex = selectedIndex;
+    }
+    // Haptics stay correctness-graded where correctness exists (a mistake
+    // is the longer buzz, a correct placement the short tick); free mode
+    // has no correctness to grade, so every placement is the neutral tick.
+    vibrate(mistakePolicyChecksCorrectness(mistakePolicy) && !correct ? 20 : 10);
 
     if (changeSet.length > 0) {
         recordHistoryChange(gameHistory, changeSet);
@@ -1760,7 +1928,7 @@ function resultShareText() {
     // Short zero-padded calendar date of the share moment (local time).
     const date = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
     const hintsText = hintsUsed === 0 ? "no hints" : hintsUsed === 1 ? "1 hint" : `${hintsUsed} hints`;
-    return `Sudoku — ${difficultyName} — ${currentGivensCount} givens — ${outcome} — ${formatElapsedTime(currentElapsedSeconds())} — ${hintsText} — ${date}`;
+    return `Sudoku — ${difficultyName} — ${currentGivensCount} givens — ${outcome} — ${formatElapsedTime(currentElapsedSeconds())} — ${hintsText} — ${date}${mistakePolicyShareSuffix(mistakePolicy)}`;
 }
 
 function appShareUrl() {
@@ -1929,6 +2097,16 @@ function openDifficultyPicker(trigger) {
         optionButton.setAttribute(
             "aria-current",
             optionButton.dataset.difficulty === currentDifficulty ? "true" : "false"
+        );
+    }
+    // The mistake-policy group echoes the active game's policy: the policy
+    // is a per-game rules contract, so the picker reflects the game in
+    // front of the player, and choosing another mode updates the stored
+    // preference (and, mid-game, the active game) through the same path.
+    for (const policyButton of mistakePolicyOptionButtons) {
+        policyButton.setAttribute(
+            "aria-current",
+            policyButton.dataset.policy === mistakePolicy ? "true" : "false"
         );
     }
     difficultyPickerTrigger = trigger;
@@ -2203,6 +2381,34 @@ for (const optionButton of difficultyOptionButtons) {
         focusFirstEmptyCell();
     });
 }
+// The mistake-policy group inside the picker: selecting a mode persists
+// the preference silently (defaulting behavior for all future games) and,
+// because the policy is a per-game rules contract, applies it to the
+// active game too — a mid-game switch to classic can never retroactively
+// lose the game (gameLost is only ever set at the moment a mistake is
+// entered), and a switch away from classic dismisses nothing because the
+// loss overlay can only exist in classic mode. The picker stays open so
+// the choice composes with the difficulty choice or Cancel.
+for (const policyButton of mistakePolicyOptionButtons) {
+    policyButton.addEventListener("click", () => {
+        const policy = policyButton.dataset.policy;
+        if (!isValidMistakePolicy(policy)) {
+            return;
+        }
+        mistakePolicy = policy;
+        persistMistakePolicy(gameStorage(), policy);
+        for (const otherButton of mistakePolicyOptionButtons) {
+            otherButton.setAttribute(
+                "aria-current",
+                otherButton.dataset.policy === policy ? "true" : "false"
+            );
+        }
+        // The active game re-renders under the new rules (counter display,
+        // correctness highlighting) and the save carries the new policy.
+        scheduleSave();
+        render();
+    });
+}
 difficultyPicker.addEventListener("keydown", (event) => {
     if (event.key === "Escape") {
         event.preventDefault();
@@ -2343,6 +2549,7 @@ function restoreGameState(saved) {
         candidates[index] = new Set(saved.candidates[index]);
     }
     mistakeCount = saved.mistakeCount;
+    mistakePolicy = saved.mistakePolicy;
     hintsUsed = saved.hintsUsed;
     resetHintState();
     elapsedSeconds = Math.floor(saved.elapsedSeconds);
