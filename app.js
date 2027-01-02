@@ -569,11 +569,10 @@ function recordDailyCompletion(state, dateKey, seconds, difficulty) {
 
 // The daily share payload, exact contract:
 //   "Sudoku Daily — 2027-01-02 — Solved — 12:34 — 5 day streak"
-// No emoji grid (this app has no share grids anywhere); singular "day"
-// at a streak of exactly 1.
+// No emoji grid (this app has no share grids anywhere); the "day streak"
+// wording is invariant per the contract ("5 day streak", not "5 days").
 function dailyShareText(dateKey, outcome, seconds, streak) {
-    const dayWord = streak === 1 ? "day" : "days";
-    return `Sudoku Daily — ${dailyFormatDateKey(dateKey)} — ${outcome} — ${formatElapsedTime(seconds)} — ${streak} ${dayWord} streak`;
+    return `Sudoku Daily — ${dailyFormatDateKey(dateKey)} — ${outcome} — ${formatElapsedTime(seconds)} — ${streak} day streak`;
 }
 // ---- End of daily challenge -------------------------------------------------
 
@@ -1864,6 +1863,27 @@ function render() {
     winSurface.hidden = !(solved && !gameLost);
     // The win surface's quiet result line echoes the share payload,
     // including the per-game hint count ("no hints" when zero).
+    // Personal statistics update exactly once per game, at the moment its
+    // end state is entered — solved or lost, never during play. Storage
+    // failures inside writeStats degrade silently: statistics simply do
+    // not accumulate and play is never affected.
+    if (gameLost && !wasGameLost) {
+        writeStats(gameStorage(), recordGameEnd(readStats(gameStorage()), dailyStatsDifficultyKey(), "lost", elapsedSeconds, hintsUsed, mistakePolicy));
+    } else if (solved && !gameLost && !wasSolved) {
+        // The documented statistics rule: counter/free solves count as
+        // solved but never affect best times — enforced in recordGameEnd.
+        writeStats(gameStorage(), recordGameEnd(readStats(gameStorage()), dailyStatsDifficultyKey(), "solved", elapsedSeconds, hintsUsed, mistakePolicy));
+        // The once-per-day completion mark: solving the daily records the
+        // day as completed, increments the streak, and locks the day —
+        // the picker's daily affordance becomes the result/countdown
+        // panel until the next UTC midnight.
+        if (currentDailyKey !== null) {
+            const dailyState = readDailyState(gameStorage());
+            writeDailyState(gameStorage(), recordDailyCompletion(dailyState, currentDailyKey, elapsedSeconds, currentDifficulty));
+        }
+    }
+
+
     if (solved && !gameLost) {
         winResultLineElement.textContent = resultShareText();
     }
@@ -1887,7 +1907,7 @@ function render() {
     // ran first in this same render).
     if (solved && !gameLost && currentDailyKey !== null) {
         const streak = dailyDisplayStreak(readDailyState(gameStorage()), currentDailyKey);
-        winDailyStreakElement.textContent = `${streak} ${streak === 1 ? "day" : "days"} streak`;
+        winDailyStreakElement.textContent = `${streak} day streak`;
         winDailyStreakElement.hidden = false;
     } else {
         winDailyStreakElement.hidden = true;
@@ -1906,26 +1926,6 @@ function render() {
     // count is at the limit, which the restore validation already discards.
     if (solved && !gameLost && !wasSolved) {
         clearSavedGame(gameStorage());
-    }
-
-    // Personal statistics update exactly once per game, at the moment its
-    // end state is entered — solved or lost, never during play. Storage
-    // failures inside writeStats degrade silently: statistics simply do
-    // not accumulate and play is never affected.
-    if (gameLost && !wasGameLost) {
-        writeStats(gameStorage(), recordGameEnd(readStats(gameStorage()), dailyStatsDifficultyKey(), "lost", elapsedSeconds, hintsUsed, mistakePolicy));
-    } else if (solved && !gameLost && !wasSolved) {
-        // The documented statistics rule: counter/free solves count as
-        // solved but never affect best times — enforced in recordGameEnd.
-        writeStats(gameStorage(), recordGameEnd(readStats(gameStorage()), dailyStatsDifficultyKey(), "solved", elapsedSeconds, hintsUsed, mistakePolicy));
-        // The once-per-day completion mark: solving the daily records the
-        // day as completed, increments the streak, and locks the day —
-        // the picker's daily affordance becomes the result/countdown
-        // panel until the next UTC midnight.
-        if (currentDailyKey !== null) {
-            const dailyState = readDailyState(gameStorage());
-            writeDailyState(gameStorage(), recordDailyCompletion(dailyState, currentDailyKey, elapsedSeconds, currentDifficulty));
-        }
     }
 
     // On entering an end state, focus moves to the one recovery or next
