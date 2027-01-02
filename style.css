@@ -955,11 +955,6 @@ noscript {
     .number-pad {
         gap: var(--space-1);
     }
-
-    .pad-button,
-    .notes-toggle {
-        min-height: 44px;
-    }
 }
 
 /* Motion is minimal by contract and fully disabled for users who prefer
