@@ -396,6 +396,288 @@ function generatePuzzle(difficulty = "medium", seed) {
     throw new Error(`generatePuzzle: unable to hit the ${key} givens band after ${maxAttempts} attempts`);
 }
 
+// ---------------------------------------------------------------------------
+// Hint technique analyzer
+// ---------------------------------------------------------------------------
+//
+// Pure, deterministic analyzer for the staged hint system. It classifies the
+// next logical deduction on the current board using only singles-based
+// techniques, in a fixed priority order:
+//   1. naked single      — a cell with exactly one candidate
+//   2. hidden single     — a digit with exactly one possible cell in a unit
+//   3. locked candidates — pointing (box → row/column) or claiming
+//                          (row/column → box) eliminations
+//   4. naked pairs       — two cells in a unit sharing exactly the same two
+//                          candidates
+// Elimination techniques (locked candidates, naked pairs) never place a
+// digit directly; the analyzer applies the elimination logically and reports
+// the cell the elimination advances (the first cell that becomes a naked or
+// hidden single because of it). An elimination that advances no single is
+// not a reportable deduction at all — there is no concrete cell and digit
+// to teach — so the analyzer keeps scanning instead.
+//
+// Determinism contract: rows scan top-to-bottom, columns left-to-right,
+// digits ascending; the first deduction found in priority order wins. The
+// analyzer performs no IO, reads no user pencil notes, and never mutates its
+// input grid. It returns null when no technique can advance the board — the
+// terminal "no hint available" state.
+
+function analyzeHint(grid) {
+    // Candidate sets derived purely from the placed digits on the grid.
+    const candidateGrid = [];
+    for (let row = 0; row < 9; row += 1) {
+        candidateGrid.push([]);
+        for (let col = 0; col < 9; col += 1) {
+            candidateGrid[row].push(grid[row][col] === 0 ? candidatesFor(grid, row, col) : []);
+        }
+    }
+
+    function cellName(row, col) {
+        return `row ${row + 1}, column ${col + 1}`;
+    }
+
+    // 1. Naked single: a cell with exactly one candidate.
+    for (let row = 0; row < 9; row += 1) {
+        for (let col = 0; col < 9; col += 1) {
+            const candidates = candidateGrid[row][col];
+            if (grid[row][col] === 0 && candidates.length === 1) {
+                return {
+                    technique: "naked-single",
+                    row,
+                    col,
+                    digit: candidates[0],
+                    explanation: `Naked single: ${cellName(row, col)} can only be ${candidates[0]} — every other digit already appears in its row, column, or box.`
+                };
+            }
+        }
+    }
+
+    // Unit enumeration shared by hidden singles, locked candidates, and
+    // naked pairs: 9 rows, 9 columns, 9 boxes, each as [row, col] pairs.
+    function rowUnit(index) {
+        return Array.from({ length: 9 }, (_, col) => [index, col]);
+    }
+    function columnUnit(index) {
+        return Array.from({ length: 9 }, (_, row) => [row, index]);
+    }
+    function boxUnit(boxRow, boxCol) {
+        const cells = [];
+        for (let r = boxRow * 3; r < boxRow * 3 + 3; r += 1) {
+            for (let c = boxCol * 3; c < boxCol * 3 + 3; c += 1) {
+                cells.push([r, c]);
+            }
+        }
+        return cells;
+    }
+    const units = [];
+    for (let i = 0; i < 9; i += 1) {
+        units.push({ kind: "row", index: i, cells: rowUnit(i) });
+        units.push({ kind: "column", index: i, cells: columnUnit(i) });
+    }
+    for (let boxRow = 0; boxRow < 3; boxRow += 1) {
+        for (let boxCol = 0; boxCol < 3; boxCol += 1) {
+            units.push({ kind: "box", index: boxRow * 3 + boxCol, cells: boxUnit(boxRow, boxCol) });
+        }
+    }
+
+    // 2. Hidden single: a digit with exactly one possible cell in a unit.
+    for (const unit of units) {
+        for (let digit = 1; digit <= 9; digit += 1) {
+            if (unit.cells.some(([r, c]) => grid[r][c] === digit)) {
+                continue;
+            }
+            const spots = unit.cells.filter(([r, c]) =>
+                grid[r][c] === 0 && candidateGrid[r][c].includes(digit));
+            if (spots.length === 1) {
+                const [row, col] = spots[0];
+                const unitName = unit.kind === "box"
+                    ? `this box`
+                    : `${unit.kind} ${unit.index + 1}`;
+                return {
+                    technique: "hidden-single",
+                    row,
+                    col,
+                    digit,
+                    explanation: `Hidden single: in ${unitName}, digit ${digit} fits only in ${cellName(row, col)}.`
+                };
+            }
+        }
+    }
+
+    // Shared helper for the elimination techniques: apply the given
+    // eliminations logically, then find the first cell the elimination
+    // advances to a naked or hidden single. Returns null when nothing
+    // advances — the caller then reports the first losing cell instead.
+    function advancedCell(candidates, eliminations) {
+        const reduced = candidates.map((rowCells) => rowCells.map((cell) => cell.slice()));
+        for (const { row, col, digit } of eliminations) {
+            const index = reduced[row][col].indexOf(digit);
+            if (index !== -1) {
+                reduced[row][col].splice(index, 1);
+            }
+        }
+        for (let row = 0; row < 9; row += 1) {
+            for (let col = 0; col < 9; col += 1) {
+                if (grid[row][col] === 0 && reduced[row][col].length === 1) {
+                    return { row, col, digit: reduced[row][col][0] };
+                }
+            }
+        }
+        for (const unit of units) {
+            for (let digit = 1; digit <= 9; digit += 1) {
+                if (unit.cells.some(([r, c]) => grid[r][c] === digit)) {
+                    continue;
+                }
+                const spots = unit.cells.filter(([r, c]) =>
+                    grid[r][c] === 0 && reduced[r][c].includes(digit));
+                if (spots.length === 1) {
+                    const [row, col] = spots[0];
+                    return { row, col, digit };
+                }
+            }
+        }
+        return null;
+    }
+
+    // 3. Locked candidates.
+    // Pointing: every candidate of a digit inside a box shares one row or
+    // column, so the digit is eliminated from that row/column outside the
+    // box. Claiming: every candidate of a digit in a row/column shares one
+    // box, so the digit is eliminated from the rest of the box.
+    for (let boxRow = 0; boxRow < 3; boxRow += 1) {
+        for (let boxCol = 0; boxCol < 3; boxCol += 1) {
+            const boxCells = boxUnit(boxRow, boxCol).filter(([r, c]) => grid[r][c] === 0);
+            for (let digit = 1; digit <= 9; digit += 1) {
+                const spots = boxCells.filter(([r, c]) => candidateGrid[r][c].includes(digit));
+                if (spots.length < 2) {
+                    continue;
+                }
+                for (const orientation of ["row", "column"]) {
+                    const lines = new Set(spots.map(([r, c]) => orientation === "row" ? r : c));
+                    if (lines.size !== 1) {
+                        continue;
+                    }
+                    const line = [...lines][0];
+                    const eliminations = [];
+                    for (let i = 0; i < 9; i += 1) {
+                        const r = orientation === "row" ? line : i;
+                        const c = orientation === "row" ? i : line;
+                        const inBox = Math.floor(r / 3) === boxRow && Math.floor(c / 3) === boxCol;
+                        if (!inBox && grid[r][c] === 0 && candidateGrid[r][c].includes(digit)) {
+                            eliminations.push({ row: r, col: c, digit });
+                        }
+                    }
+                    if (eliminations.length === 0) {
+                        continue;
+                    }
+                    const advanced = advancedCell(candidateGrid, eliminations);
+                    if (!advanced) {
+                        // An elimination that advances no single is not a
+                        // reportable deduction: there is no concrete cell
+                        // and digit to teach. Keep scanning.
+                        continue;
+                    }
+                    return {
+                        technique: "locked-candidates",
+                        row: advanced.row,
+                        col: advanced.col,
+                        digit: advanced.digit,
+                        explanation: `Locked candidates: in this box, digit ${digit} is confined to ${orientation} ${line + 1}, so it can be removed from the rest of that ${orientation} — look at ${cellName(advanced.row, advanced.col)}.`
+                    };
+                }
+            }
+        }
+    }
+    for (const orientation of ["row", "column"]) {
+        for (let line = 0; line < 9; line += 1) {
+            const lineCells = (orientation === "row" ? rowUnit(line) : columnUnit(line))
+                .filter(([r, c]) => grid[r][c] === 0);
+            for (let digit = 1; digit <= 9; digit += 1) {
+                const spots = lineCells.filter(([r, c]) => candidateGrid[r][c].includes(digit));
+                if (spots.length < 2) {
+                    continue;
+                }
+                const boxes = new Set(spots.map(([r, c]) => Math.floor(r / 3) * 3 + Math.floor(c / 3)));
+                if (boxes.size !== 1) {
+                    continue;
+                }
+                const box = [...boxes][0];
+                const eliminations = [];
+                for (const [r, c] of boxUnit(Math.floor(box / 3), box % 3)) {
+                    const inLine = orientation === "row" ? r === line : c === line;
+                    if (!inLine && grid[r][c] === 0 && candidateGrid[r][c].includes(digit)) {
+                        eliminations.push({ row: r, col: c, digit });
+                    }
+                }
+                if (eliminations.length === 0) {
+                    continue;
+                }
+                const advanced = advancedCell(candidateGrid, eliminations);
+                if (!advanced) {
+                    continue;
+                }
+                return {
+                    technique: "locked-candidates",
+                    row: advanced.row,
+                    col: advanced.col,
+                    digit: advanced.digit,
+                    explanation: `Locked candidates: in ${orientation} ${line + 1}, digit ${digit} is confined to one box, so it can be removed from the rest of that box — look at ${cellName(advanced.row, advanced.col)}.`
+                };
+            }
+        }
+    }
+
+    // 4. Naked pairs: two cells in one unit holding exactly the same two
+    // candidates; those digits are eliminated from every other cell of the
+    // unit.
+    for (const unit of units) {
+        const emptyCells = unit.cells.filter(([r, c]) => grid[r][c] === 0);
+        for (let first = 0; first < emptyCells.length; first += 1) {
+            for (let second = first + 1; second < emptyCells.length; second += 1) {
+                const [firstRow, firstCol] = emptyCells[first];
+                const [secondRow, secondCol] = emptyCells[second];
+                const firstCandidates = candidateGrid[firstRow][firstCol];
+                const secondCandidates = candidateGrid[secondRow][secondCol];
+                if (firstCandidates.length !== 2 || secondCandidates.length !== 2
+                    || firstCandidates[0] !== secondCandidates[0]
+                    || firstCandidates[1] !== secondCandidates[1]) {
+                    continue;
+                }
+                const [digitA, digitB] = firstCandidates;
+                const eliminations = [];
+                for (const [r, c] of emptyCells) {
+                    if ((r === firstRow && c === firstCol) || (r === secondRow && c === secondCol)) {
+                        continue;
+                    }
+                    for (const digit of [digitA, digitB]) {
+                        if (candidateGrid[r][c].includes(digit)) {
+                            eliminations.push({ row: r, col: c, digit });
+                        }
+                    }
+                }
+                if (eliminations.length === 0) {
+                    continue;
+                }
+                const advanced = advancedCell(candidateGrid, eliminations);
+                if (!advanced) {
+                    continue;
+                }
+                const unitName = unit.kind === "box" ? "this box" : `${unit.kind} ${unit.index + 1}`;
+                return {
+                    technique: "naked-pairs",
+                    row: advanced.row,
+                    col: advanced.col,
+                    digit: advanced.digit,
+                    explanation: `Naked pair: ${cellName(firstRow, firstCol)} and ${cellName(secondRow, secondCol)} in ${unitName} can only be ${digitA} or ${digitB}, so those digits leave the other cells — look at ${cellName(advanced.row, advanced.col)}.`
+                };
+            }
+        }
+    }
+
+    // Terminal state: no singles-based technique can advance the board.
+    return null;
+}
+
 if (typeof module !== "undefined" && module.exports) {
     module.exports = {
         SUDOKU_PUZZLE,
@@ -408,5 +690,6 @@ if (typeof module !== "undefined" && module.exports) {
         countGivens,
         createRng,
         DIFFICULTY_BANDS,
+        analyzeHint,
     };
 }
