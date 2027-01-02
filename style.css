@@ -304,7 +304,7 @@ h1 {
    screen (the stable-geometry contract's endgame clause). */
 .status-message {
     min-height: 1.5em;
-    margin: var(--space-2) 0;
+    margin: var(--space-1) 0;
     color: var(--success);
     font-size: 0.95rem;
     font-weight: 600;
@@ -346,6 +346,23 @@ h1 {
     color: var(--accent-deep);
 }
 
+/* Staged hint highlighting: the hint target cell carries the strongest
+   quiet ring in the accent language (stronger than selection so both can
+   be read at once), and the hinted digit in the pad gets the matching
+   accent tint. Neither ever places a digit. */
+.cell--hint,
+.cell--hint.cell--peer,
+.cell--hint.cell--same-value {
+    box-shadow: inset 0 0 0 2px var(--accent);
+    background: var(--accent-tint);
+}
+
+.pad-button--hint {
+    color: var(--accent-deep);
+    background: var(--accent-tint);
+    border-color: var(--accent);
+}
+
 .cell {
     position: relative;
 }
@@ -379,7 +396,7 @@ h1 {
 .number-pad {
     display: grid;
     grid-template-columns: repeat(3, 1fr);
-    gap: var(--space-2);
+    gap: var(--space-1);
     width: 100%;
     margin: 0;
 }
@@ -507,10 +524,10 @@ h1 {
    layout from initial load in every state, so board geometry never moves. */
 .play-controls {
     display: grid;
-    grid-template-columns: repeat(4, 1fr);
-    gap: var(--space-2);
+    grid-template-columns: repeat(5, 1fr);
+    gap: var(--space-1);
     width: 100%;
-    margin: 0 0 var(--space-2);
+    margin: 0 0 var(--space-1);
 }
 
 /* Undo/redo row: two quiet outline buttons directly under the main
@@ -608,7 +625,7 @@ h1 {
     align-items: center;
     justify-content: center;
     gap: var(--space-1);
-    margin: 0 0 var(--space-2);
+    margin: 0 0 var(--space-1);
 }
 
 /* The win surface is one quiet row of endgame actions: tighter horizontal
@@ -616,6 +633,28 @@ h1 {
    widths, so the solved state stays one screen and the board never moves.
    The celebration block is compact by contract: smaller targets are the
    deliberate tradeoff that keeps the whole surface above the fold. */
+/* The result line echoes the share payload on the win surface itself:
+   quiet muted text on its own row, so the outcome — including the hints
+   used — is readable without sharing anything. */
+.win-result-line {
+    flex-basis: 100%;
+    margin: 0;
+    color: var(--ink-muted);
+    font-size: 0.85rem;
+    font-weight: 500;
+    line-height: 1.2;
+    text-align: center;
+}
+
+/* Phone viewports: the result line shares the win surface's compact
+   contract — one muted line that never pushes the page past one screen. */
+@media (max-width: 480px) {
+    .win-result-line {
+        font-size: 0.75rem;
+        line-height: 1.1;
+    }
+}
+
 .win-surface .share-button {
     padding: var(--space-1);
 }
@@ -954,6 +993,46 @@ noscript {
 
     .win-time.win-time {
         font-size: 1.25rem;
+    }
+
+    /* The result line (hint-inclusive share echo) is one extra full-width
+       row on the win surface: in compact viewports it shares the surface's
+       tightest phone treatment so the whole celebration block — now one
+       row taller than the original two-line surface — still fits one
+       screen with the undo/redo row present. Static layout values only. */
+    .win-surface .win-result-line {
+        font-size: 0.75rem;
+        line-height: 1;
+    }
+
+    .win-surface .win-note {
+        font-size: 0.8rem;
+        line-height: 1;
+    }
+
+    .win-surface .win-difficulty-line {
+        font-size: 0.85rem;
+        line-height: 1;
+    }
+
+    /* The hero time yields its last pixels in compact viewports: still the
+       visually largest element on the surface (well above the factual
+       lines beneath it), exactly inside the stable-geometry endgame clause. */
+    .win-surface .win-time {
+        font-size: 1.15rem;
+    }
+
+    .win-surface .share-button,
+    .win-surface .primary-button {
+        min-height: 36px;
+    }
+
+    /* Row gaps inside the celebration block tighten to hairlines in compact
+       viewports: the five stacked rows still read as one block, and the
+       recovered pixels are exactly what keeps the solved state — win
+       surface, both control rows, and the inert pad — inside one screen. */
+    .win-surface.win-surface {
+        gap: 1px;
     }
 }
 

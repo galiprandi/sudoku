@@ -57,6 +57,7 @@
         <div id="board" class="sudoku-board" role="grid" aria-label="Sudoku board"></div>
         <p id="message" class="status-message" role="status" aria-live="polite"></p>
         <div id="win-surface" class="win-surface" role="group" aria-label="Solved actions" hidden>
+            <p id="win-result-line" class="win-result-line"></p>
             <p id="win-time" class="win-time"></p>
             <p id="win-difficulty-line" class="win-difficulty-line"></p>
             <p id="win-note" class="win-note"></p>
@@ -71,6 +72,7 @@
             <button id="control-restart" class="control-button" type="button">Restart</button>
             <button id="control-pause" class="control-button" type="button">Pause</button>
             <button id="control-share" class="control-button" type="button">Share</button>
+            <button id="control-hint" class="control-button" type="button">Hint</button>
         </div>
         <div id="history-controls" class="history-controls" role="group" aria-label="Undo and redo">
             <button id="control-undo" class="control-button" type="button" aria-disabled="true">Undo</button>
