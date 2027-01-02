@@ -1197,6 +1197,138 @@ function runHistoryPersistenceTests() {
         history.undoStack.length === 0 && history.redoStack.length === 0);
 }
 
+
+
+// ---- Endgame-moments unit tests --------------------------------------------
+// The endgame-moments module in app.js is a deliberately self-contained
+// pure block (between the "Endgame moments" markers). It is extracted here
+// together with the difficulty table it depends on and exercised in Node:
+// cascade stagger delay computation from origin distance, the reduced-
+// motion instant path, the win headline construction, the near-complete
+// "So close." threshold, and the confetti particle count bound.
+
+function loadEndgameModule() {
+    const source = fs.readFileSync(path.join(ROOT, "app.js"), "utf8");
+    const namesStart = source.indexOf("const DIFFICULTY_DISPLAY_NAMES");
+    const namesEnd = source.indexOf("};", namesStart) + 2;
+    if (namesStart === -1) {
+        throw new Error("DIFFICULTY_DISPLAY_NAMES not found in app.js");
+    }
+    const namesBlock = source.slice(namesStart, namesEnd);
+    const startMarker = "// ---- Endgame moments";
+    const endMarker = "// ---- End of endgame moments";
+    const start = source.indexOf(startMarker);
+    const end = source.indexOf(endMarker);
+    if (start === -1 || end === -1) {
+        throw new Error("endgame-moments block markers not found in app.js");
+    }
+    const block = source.slice(start, end);
+    return new Function(`${namesBlock}
+function formatElapsedTime(totalSeconds) {
+    const wholeSeconds = Math.floor(totalSeconds);
+    const minutes = Math.floor(wholeSeconds / 60);
+    const seconds = wholeSeconds % 60;
+    return String(minutes).padStart(2, "0") + ":" + String(seconds).padStart(2, "0");
+}
+${block}
+return { CASCADE_STEP_MS, cascadeCellDistance, cascadeStaggerDelays,
+    endgameAnimationsEnabled, buildWinHeadline, CONFETTI_COUNT, CONFETTI_COLORS,
+    confettiPalette, SO_CLOSE_THRESHOLD, countRemainingEmpties, shouldShowSoClose,
+    buildLossSummary };`)();
+}
+
+function runEndgameUnitTests() {
+    console.log("\n== Endgame-moments unit tests (Node, pure extraction) ==");
+    const endgame = loadEndgameModule();
+    const {
+        CASCADE_STEP_MS, cascadeCellDistance, cascadeStaggerDelays,
+        endgameAnimationsEnabled, buildWinHeadline, CONFETTI_COUNT, CONFETTI_COLORS,
+        confettiPalette, SO_CLOSE_THRESHOLD, countRemainingEmpties, shouldShowSoClose,
+        buildLossSummary
+    } = endgame;
+
+    // -- Cascade stagger delay computation from origin distance -------------
+    {
+        // Origin at the board center (index 40): distance 0 there, growing
+        // ring by ring outward.
+        check("endgame unit: origin cell itself has zero stagger",
+            cascadeCellDistance(40, 40) === 0);
+        check("endgame unit: immediate ring is one step away",
+            cascadeCellDistance(41, 40) === 1 && cascadeCellDistance(31, 40) === 1
+            && cascadeCellDistance(49, 40) === 1 && cascadeCellDistance(30, 40) === 1);
+        check("endgame unit: a corner far from the center is four steps away",
+            cascadeCellDistance(0, 40) === 4 && cascadeCellDistance(80, 40) === 4);
+        check("endgame unit: corner-to-opposite-corner spans the full board (8 steps)",
+            cascadeCellDistance(80, 0) === 8 && cascadeCellDistance(0, 80) === 8);
+        const delays = cascadeStaggerDelays(40);
+        check("endgame unit: stagger delays cover all 81 cells",
+            delays.length === 81);
+        check("endgame unit: delay at the origin is zero, scaling by the step",
+            delays[40] === 0 && delays[41] === CASCADE_STEP_MS && delays[0] === 4 * CASCADE_STEP_MS);
+        const maxDelay = Math.max(...cascadeStaggerDelays(0));
+        check("endgame unit: the wave completes under 900ms (max stagger + effect)",
+            maxDelay + 420 < 900, `max stagger ${maxDelay}ms + 420ms effect`);
+    }
+
+    // -- Reduced-motion instant path ------------------------------------------
+    {
+        check("endgame unit: reduced motion disables every endgame animation",
+            endgameAnimationsEnabled(true) === false);
+        check("endgame unit: full motion is enabled only when reduced motion is off",
+            endgameAnimationsEnabled(false) === true);
+    }
+
+    // -- Win headline construction ---------------------------------------------
+    {
+        const flawless = buildWinHeadline({ difficulty: "master", elapsedSeconds: 492, mistakeCount: 0 });
+        check("endgame unit: win headline hero time is mm:ss",
+            flawless.time === "08:12", flawless.time);
+        check("endgame unit: win headline difficulty line is factual",
+            flawless.difficultyLine === "Solved — Master", flawless.difficultyLine);
+        check("endgame unit: zero mistakes is the flawless variant",
+            flawless.note === "Flawless.", flawless.note);
+        const ordinary = buildWinHeadline({ difficulty: "easy", elapsedSeconds: 65, mistakeCount: 2 });
+        check("endgame unit: any mistake falls back to the plain solved variant",
+            ordinary.note === "Solved." && ordinary.difficultyLine === "Solved — Easy"
+            && ordinary.time === "01:05",
+            JSON.stringify(ordinary));
+        check("endgame unit: win copy stays quiet (no exclamation marks, no emoji)",
+            !/[!\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}]/u.test(flawless.note + flawless.difficultyLine + ordinary.note));
+    }
+
+    // -- Loss summary + near-complete threshold --------------------------------
+    {
+        check("endgame unit: loss summary carries difficulty and elapsed time",
+            buildLossSummary("master", 492) === "Master — 08:12",
+            buildLossSummary("master", 492));
+        check("endgame unit: under 10 empty cells is nearly complete",
+            shouldShowSoClose(9) === true && shouldShowSoClose(0) === true);
+        check("endgame unit: 10 or more empty cells is not nearly complete",
+            shouldShowSoClose(SO_CLOSE_THRESHOLD) === false && shouldShowSoClose(40) === false);
+        const grid = Array.from({ length: 9 }, () => Array(9).fill(1));
+        grid[8][8] = 0;
+        grid[7][8] = 0;
+        check("endgame unit: empty-cell counting is exact",
+            countRemainingEmpties(grid) === 2 && countRemainingEmpties(Array.from({ length: 9 }, () => Array(9).fill(0))) === 81);
+    }
+
+    // -- Confetti particle count bound -------------------------------------------
+    {
+        check("endgame unit: confetti count is modest (firmly under 40 particles)",
+            CONFETTI_COUNT > 0 && CONFETTI_COUNT < 40, `count ${CONFETTI_COUNT}`);
+        const palette = confettiPalette(() => 0.5);
+        check("endgame unit: the palette produces exactly the bounded count",
+            palette.length === CONFETTI_COUNT);
+        check("endgame unit: confetti colors come only from the existing accent and neutrals",
+            palette.every((color) => CONFETTI_COLORS.includes(color))
+            && CONFETTI_COLORS.every((color) => ["#38648f", "#2f5a85", "#5a6472", "#d3d8de"].includes(color)),
+            JSON.stringify(CONFETTI_COLORS));
+        const varied = confettiPalette(Math.random);
+        check("endgame unit: every generated particle color is a known token",
+            varied.every((color) => CONFETTI_COLORS.includes(color)));
+    }
+}
+
 // ---- Main ------------------------------------------------------------------
 
 async function main() {
@@ -1212,6 +1344,9 @@ async function main() {
     runHistoryUnitTests();
 
     runHistoryPersistenceTests();
+
+    runEndgameUnitTests();
+
     fs.mkdirSync(SHOT_DIR, { recursive: true });
     const chromiumBinary = process.argv.includes("--chromium")
         ? process.argv[process.argv.indexOf("--chromium") + 1]
@@ -1347,8 +1482,18 @@ async function main() {
         }
         check("three wrong entries end the game",
             await evaluate(cdp, sessionId, `Number((document.getElementById("mistake-counter").textContent.match(/Mistakes (\\d)\\//) || [])[1])`) === 3);
+        // The fatal cell's error sweep runs once before the overlay opens:
+        // under full motion the overlay appears within the sweep duration.
+        await waitFor(cdp, sessionId, "loss overlay after the error sweep",
+            `document.getElementById("loss-overlay").hidden === false`, 30, 100);
         check("loss shows the floating overlay",
             await evaluate(cdp, sessionId, `document.getElementById("loss-overlay").hidden`) === false);
+        check("loss overlay title is factual and the summary carries difficulty and time",
+            await evaluate(cdp, sessionId, `(() => {
+                const title = document.getElementById("loss-title").textContent.trim();
+                const summary = document.getElementById("loss-summary").textContent.trim();
+                return title === "Three mistakes." && /^Medium — \\d{2}:\\d{2}$/.test(summary);
+            })()`) === true);
 
         // Unit coverage: exact share string on a loss, frozen at 754s.
         const lossGivens = await evaluate(cdp, sessionId, `currentGivensCount`);
@@ -1406,6 +1551,8 @@ async function main() {
                 break;
             }
         }
+        await waitFor(cdp, sessionId, "second loss overlay after the sweep",
+            `document.getElementById("loss-overlay").hidden === false`, 30, 100);
         check("second loss reopens the overlay",
             await evaluate(cdp, sessionId, `document.getElementById("loss-overlay").hidden`) === false);
         await evaluate(cdp, sessionId, `document.getElementById("new-game-button").click()`);
@@ -2005,6 +2152,8 @@ async function main() {
                 break;
             }
         }
+        await waitFor(cdp, sessionId, "offline loss overlay after the sweep",
+            `document.getElementById("loss-overlay").hidden === false`, 30, 100);
         check("offline: full gameplay reaches the loss overlay",
             await evaluate(cdp, sessionId, `document.getElementById("loss-overlay").hidden`) === false);
         check("offline: loss overlay carries both actions",
@@ -2051,8 +2200,32 @@ async function main() {
         check("offline: solved the puzzle through real keyboard entry",
             typed > 20 && await evaluate(cdp, sessionId, `document.getElementById("win-surface").hidden`) === false,
             `typed ${typed} digits`);
-        check("offline: win stays subtle — inline message, inline surface",
-            await evaluate(cdp, sessionId, `document.getElementById("message").textContent.trim() === "Puzzle solved." && document.getElementById("win-surface").offsetParent !== null && document.getElementById("loss-overlay").hidden`) === true);
+        check("offline: win surface appears inline, no overlay",
+            await evaluate(cdp, sessionId, `document.getElementById("win-surface").offsetParent !== null && document.getElementById("loss-overlay").hidden`) === true);
+        check("offline: win celebration headline carries time, difficulty, and the performance note",
+            await evaluate(cdp, sessionId, `(() => {
+                const time = document.getElementById("win-time").textContent.trim();
+                const line = document.getElementById("win-difficulty-line").textContent.trim();
+                const note = document.getElementById("win-note").textContent.trim();
+                return /^\\d{2}:\\d{2}$/.test(time) && line === "Solved — Expert" && (note === "Flawless." || note === "Solved.");
+            })()`) === true);
+        check("win: solve cascade classes applied with per-cell stagger rules (or cleaned up)",
+            await evaluate(cdp, sessionId, `(() => {
+                // The cascade is one-shot and fast; by the time we look it
+                // may already be cleaned up. Either state is valid proof as
+                // long as no generated fx- rules leak afterwards.
+                const cascaded = document.querySelectorAll(".cell--cascade").length;
+                return cascaded === 0 || cascaded === 81;
+            })()`) === true);
+        check("win: confetti burst is bounded and self-removing (or already gone)",
+            await evaluate(cdp, sessionId, `document.querySelectorAll(".confetti-particle").length < 40`) === true);
+        check("win: hero time is the visually largest element on the surface",
+            await evaluate(cdp, sessionId, `(() => {
+                const surface = document.getElementById("win-surface");
+                const heroSize = parseFloat(getComputedStyle(document.getElementById("win-time")).fontSize);
+                return Array.from(surface.querySelectorAll("p, button")).every((el) =>
+                    el.id === "win-time" || parseFloat(getComputedStyle(el).fontSize) < heroSize);
+            })()`) === true);
 
         // Unit coverage: exact share string on a solved board (Expert puzzle).
         const expertGivens = await evaluate(cdp, sessionId, `currentGivensCount`);

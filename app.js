@@ -268,6 +268,101 @@ function recordGameEnd(stats, difficulty, outcome, solveSeconds) {
 }
 // ---- End of personal statistics --------------------------------------------
 
+// ---- Endgame moments ---------------------------------------------------------
+// The one deliberate, contained motion layer of the app: pure helpers for
+// the solve cascade, the win celebration headline, the micro-confetti
+// burst, the loss error sweep and the loss overlay copy. This block is
+// deliberately self-contained and pure — extracted and unit-tested by
+// test-offline.js. Nothing in it references the DOM, mutable game state,
+// timers, or motion preferences; the wiring below adapts it to the live
+// game and owns every effect (classes, timeouts, particle nodes).
+
+// Motion gating: true when reduced-motion makes every endgame animation
+// instant. The environment query is injected so the instant path is unit
+// testable without a browser.
+function endgameAnimationsEnabled(reducedMotion) {
+    return !reducedMotion;
+}
+
+// Solve cascade: the wave tints solved cells outward from the last placed
+// cell. The stagger is the grid distance from the origin times a fixed
+// per-step delay. Distances are Chebyshev (the wave reads as a square
+// ripple across the 3x3-block grid); the farthest possible cell on a 9x9
+// board is 8 steps away, so the last cell starts at 8 * step and the
+// whole wave is done in 8 * step + effect duration — under 900ms at the
+// constants below.
+const CASCADE_STEP_MS = 55;
+
+function cascadeCellDistance(index, origin) {
+    const row = Math.floor(index / 9);
+    const column = index % 9;
+    const originRow = Math.floor(origin / 9);
+    const originColumn = origin % 9;
+    return Math.max(Math.abs(row - originRow), Math.abs(column - originColumn));
+}
+
+function cascadeStaggerDelays(origin) {
+    const delays = [];
+    for (let index = 0; index < 81; index += 1) {
+        delays.push(cascadeCellDistance(index, origin) * CASCADE_STEP_MS);
+    }
+    return delays;
+}
+
+// Win celebration headline. The hero is the elapsed time; beneath it the
+// factual difficulty line, and a short performance-varying note: zero
+// mistakes is a flawless solve, anything else is plain. All copy stays
+// quiet and factual — no exclamation marks, no emoji.
+function buildWinHeadline(options) {
+    const displayName = DIFFICULTY_DISPLAY_NAMES[options.difficulty] || options.difficulty;
+    return {
+        time: formatElapsedTime(options.elapsedSeconds),
+        difficultyLine: `Solved — ${displayName}`,
+        note: options.mistakeCount === 0 ? "Flawless." : "Solved."
+    };
+}
+
+// Micro-confetti: one modest one-shot burst (count firmly under 40) of
+// small rectangles in the existing accent and neutrals only — no new
+// hues. Randomness is injectable for deterministic unit coverage.
+const CONFETTI_COUNT = 24;
+const CONFETTI_COLORS = ["#38648f", "#2f5a85", "#5a6472", "#d3d8de"];
+
+function confettiPalette(random) {
+    const randomValue = typeof random === "function" ? random : Math.random;
+    const particles = [];
+    for (let index = 0; index < CONFETTI_COUNT; index += 1) {
+        particles.push(CONFETTI_COLORS[Math.floor(randomValue() * CONFETTI_COLORS.length) % CONFETTI_COLORS.length]);
+    }
+    return particles;
+}
+
+// Loss overlay copy: the factual summary (difficulty + elapsed time) and
+// the near-complete closing line. "So close." appears only when fewer
+// than 10 cells were still empty at the end.
+const SO_CLOSE_THRESHOLD = 10;
+
+function countRemainingEmpties(values) {
+    let count = 0;
+    for (let row = 0; row < 9; row += 1) {
+        for (let column = 0; column < 9; column += 1) {
+            if (values[row][column] === 0) {
+                count += 1;
+            }
+        }
+    }
+    return count;
+}
+
+function shouldShowSoClose(emptyCount) {
+    return emptyCount < SO_CLOSE_THRESHOLD;
+}
+
+function buildLossSummary(difficulty, elapsedSeconds) {
+    const displayName = DIFFICULTY_DISPLAY_NAMES[difficulty] || difficulty;
+    return `${displayName} — ${formatElapsedTime(elapsedSeconds)}`;
+}
+// ---- End of endgame moments --------------------------------------------------
 // ---- Undo/redo history -----------------------------------------------------
 // Unlimited undo/redo over player mutations, deliberately self-contained
 // and pure like the persistence block: extracted and unit-tested by
@@ -388,6 +483,11 @@ const winNewGameButton = document.getElementById("win-new-game-button");
 const winShareResultButton = document.getElementById("win-share-result");
 const winShareAppButton = document.getElementById("win-share-app");
 const winShareStatusElement = document.getElementById("win-share-status");
+const winTimeElement = document.getElementById("win-time");
+const winDifficultyLineElement = document.getElementById("win-difficulty-line");
+const winNoteElement = document.getElementById("win-note");
+const lossSummaryElement = document.getElementById("loss-summary");
+const lossSoCloseElement = document.getElementById("loss-so-close");
 const winStatsOpenButton = document.getElementById("win-stats-open");
 const lossStatsOpenButton = document.getElementById("loss-stats-open");
 const controlNewGameButton = document.getElementById("control-new-game");
@@ -666,6 +766,158 @@ function applyHistoryPatch(patch) {
             candidates[primitive.index].delete(primitive.digit);
         }
     }
+}
+
+// Endgame-moment wiring state: the index of the last digit placed (the
+// cascade origin), the fatal-mistake cell for the loss sweep, and the
+// timeouts owning the transient effects so a restart or new game clears
+// them deterministically instead of racing the fresh board.
+let lastEntryIndex = null;
+let pendingLossCellIndex = null;
+let cascadeCleanupTimeout = null;
+let lossOverlayTimeout = null;
+
+// Reduced motion is a live preference: the endgame moments are instant
+// (never spawned at all) whenever the user prefers reduced motion.
+function prefersReducedMotion() {
+    try {
+        return typeof window !== "undefined"
+            && typeof window.matchMedia === "function"
+            && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    } catch (error) {
+        return false;
+    }
+}
+
+// Endgame effects carry per-instance geometry and motion vectors. Inline
+// style manipulation is forbidden by the highlighting contract (state must
+// be class-driven), so the effects instead write one-shot rules into a
+// dedicated dynamic stylesheet: particles and staggered cells reference
+// their rule by generated class, and the rules are dropped when the
+// effect cleans up. Nothing here is ever state highlighting.
+const endgameEffectSheet = (() => {
+    const element = document.createElement("style");
+    element.setAttribute("data-endgame-effects", "");
+    document.head.appendChild(element);
+    return element.sheet;
+})();
+let endgameRuleCounter = 0;
+
+function addEndgameRule(cssText, pseudo = "") {
+    endgameRuleCounter += 1;
+    const className = `fx-${endgameRuleCounter}`;
+    endgameEffectSheet.insertRule(`.${className}${pseudo} { ${cssText} }`, endgameEffectSheet.cssRules.length);
+    return className;
+}
+
+function clearEndgameRules() {
+    while (endgameEffectSheet.cssRules.length > 0) {
+        endgameEffectSheet.deleteRule(0);
+    }
+}
+
+function stripCascadeClasses(cell) {
+    for (const className of [...cell.classList]) {
+        if (className === "cell--cascade" || className.startsWith("fx-")) {
+            cell.classList.remove(className);
+        }
+    }
+}
+
+// Remove every transient endgame effect: cascade classes/delays on cells,
+// the loss sweep class, any lingering confetti particles, and the pending
+// timeouts. Called on every restart/new-game reset so a fresh board never
+// inherits a dying animation.
+function clearEndgameEffects() {
+    if (cascadeCleanupTimeout !== null) {
+        clearTimeout(cascadeCleanupTimeout);
+        cascadeCleanupTimeout = null;
+    }
+    if (lossOverlayTimeout !== null) {
+        clearTimeout(lossOverlayTimeout);
+        lossOverlayTimeout = null;
+    }
+    for (const cell of cells) {
+        stripCascadeClasses(cell);
+        cell.classList.remove("cell--loss-sweep");
+    }
+    for (const particle of document.querySelectorAll(".confetti-particle")) {
+        particle.remove();
+    }
+    clearEndgameRules();
+}
+
+// The win cascade: one-time per solve. Purely visual — the win surface,
+// board lock and input handling never wait for it. Under reduced motion
+// nothing happens at all (the instant path).
+function runSolveCascade(origin) {
+    if (!endgameAnimationsEnabled(prefersReducedMotion()) || origin === null) {
+        return;
+    }
+    const delays = cascadeStaggerDelays(origin);
+    // One rule per distinct stagger delay (at most nine): cells share the
+    // class for their delay, so the wave reads outward from the origin.
+    const classForDelay = new Map();
+    for (const delay of new Set(delays)) {
+        // The cascade animates the ::after pseudo-element, so the stagger
+        // delay must target it.
+        classForDelay.set(delay, addEndgameRule(`animation-delay: ${delay}ms;`, "::after"));
+    }
+    for (let index = 0; index < 81; index += 1) {
+        cells[index].classList.add("cell--cascade", classForDelay.get(delays[index]));
+    }
+    // The effect is fully done well inside 900ms (max stagger 8 * 55ms +
+    // 420ms effect); the cleanup only strips the now-inert class.
+    cascadeCleanupTimeout = setTimeout(() => {
+        cascadeCleanupTimeout = null;
+        for (const cell of cells) {
+            stripCascadeClasses(cell);
+        }
+    }, 950);
+}
+
+// The micro-confetti burst: one shot, spawned around the win surface,
+// self-removing within 2 seconds, never under reduced motion.
+function spawnConfettiBurst() {
+    if (!endgameAnimationsEnabled(prefersReducedMotion())) {
+        return;
+    }
+    const rect = winSurface.getBoundingClientRect();
+    const centerX = rect.left + rect.width / 2;
+    const centerY = Math.max(0, rect.top) + 8;
+    const palette = confettiPalette();
+    for (let index = 0; index < palette.length; index += 1) {
+        const particle = document.createElement("span");
+        particle.className = "confetti-particle";
+        particle.setAttribute("aria-hidden", "true");
+        // Each particle's one-shot geometry/vector/color lives in a
+        // generated rule (see addEndgameRule) — never inline style.
+        const dx = (Math.random() - 0.5) * 160;
+        const dy = 40 + Math.random() * 110;
+        const rot = (Math.random() - 0.5) * 540;
+        const delay = Math.floor(Math.random() * 240);
+        const duration = 900 + Math.floor(Math.random() * 500);
+        particle.classList.add(addEndgameRule(
+            `left: ${centerX + (Math.random() - 0.5) * rect.width * 0.5}px;`
+            + ` top: ${centerY}px;`
+            + ` background: ${palette[index]};`
+            + ` --confetti-dx: ${dx.toFixed(1)}px;`
+            + ` --confetti-dy: ${dy.toFixed(1)}px;`
+            + ` --confetti-rot: ${rot.toFixed(1)}deg;`
+            + ` animation-delay: ${delay}ms;`
+            + ` animation-duration: ${duration}ms;`
+        ));
+        document.body.appendChild(particle);
+    }
+    // Self-removal: the last particle is done within delay(240) +
+    // duration(1400) < 2 seconds; the sweep is a fixed upper bound.
+    setTimeout(() => {
+        for (const particle of document.querySelectorAll(".confetti-particle")) {
+            particle.remove();
+        }
+        // By the sweep both effects are over: the generated rules go too.
+        clearEndgameRules();
+    }, 1900);
 }
 
 // Accessing window.localStorage itself can throw (disabled storage); this
@@ -1072,15 +1324,46 @@ function render() {
     // the floating overlay, a win stays a quiet inline surface. The inline
     // message line only ever carries the subdued win notice (plus any
     // non-terminal transient feedback), never the loss outcome.
-    messageElement.textContent = solved && !gameLost ? "Puzzle solved." : "";
+    messageElement.textContent = "";
+    // In the solved state the reserved status-line zone is empty: it
+    // collapses and the win celebration grows into it, so the surface
+    // stays above the fold without moving the board.
+    messageElement.classList.toggle("status-message--absorbed", solved && !gameLost);
     boardElement.classList.toggle("sudoku-board--complete", solved && !gameLost);
     boardElement.classList.toggle("sudoku-board--locked", gameLost);
 
     // Endgame surfaces track their states on every render, so they appear
     // exactly when a game ends, never on load, and never after a new game
-    // has begun (gameLost/solved are both false again by then).
-    lossOverlay.hidden = !gameLost;
+    // has begun (gameLost/solved are both false again by then). The loss
+    // overlay's opening is delayed once — only on the transition render —
+    // by the fatal cell's error sweep, so cause and effect connect
+    // visually before the overlay covers the board. The sweep is skipped
+    // entirely under reduced motion, making the overlay instant there too.
+    const lossOverlayDelayed = gameLost && !wasGameLost
+        && endgameAnimationsEnabled(prefersReducedMotion())
+        && pendingLossCellIndex !== null;
+    lossOverlay.hidden = !gameLost || lossOverlayDelayed;
     winSurface.hidden = !(solved && !gameLost);
+
+    // Win surface headline: hero elapsed time, factual difficulty line,
+    // quiet performance note — populated whenever the surface shows.
+    if (solved && !gameLost) {
+        const headline = buildWinHeadline({
+            difficulty: currentDifficulty,
+            elapsedSeconds,
+            mistakeCount
+        });
+        winTimeElement.textContent = headline.time;
+        winDifficultyLineElement.textContent = headline.difficultyLine;
+        winNoteElement.textContent = headline.note;
+    }
+
+    // Loss overlay factual copy: difficulty + elapsed summary, plus the
+    // conditional near-complete closing line.
+    if (gameLost) {
+        lossSummaryElement.textContent = buildLossSummary(currentDifficulty, elapsedSeconds);
+        lossSoCloseElement.hidden = !shouldShowSoClose(countRemainingEmpties(entries));
+    }
 
     // A solved board never restores: the save is cleared exactly once when
     // the solved state is entered (re-clearing on every render is harmless
@@ -1101,10 +1384,37 @@ function render() {
     }
 
     // On entering an end state, focus moves to the one recovery or next
-    // action instead of being dropped when the cells disable (F2).
+    // action instead of being dropped when the cells disable (F2). The
+    // endgame moments fire exactly once here, on the transition render.
     if (gameLost && !wasGameLost) {
-        restartButton.focus();
+        const sweepCell = pendingLossCellIndex !== null ? cells[pendingLossCellIndex] : null;
+        const animate = endgameAnimationsEnabled(prefersReducedMotion()) && sweepCell;
+        if (animate) {
+            // The error sweep pulses the fatal cell first; the overlay
+            // (already delayed above) and its focus follow when the sweep
+            // ends, so cause and effect connect visually.
+            sweepCell.classList.add("cell--loss-sweep");
+            lossOverlayTimeout = setTimeout(() => {
+                lossOverlayTimeout = null;
+                sweepCell.classList.remove("cell--loss-sweep");
+                pendingLossCellIndex = null;
+                lossOverlay.hidden = false;
+                restartButton.focus();
+            }, 500);
+        } else {
+            // Reduced motion (or no identifiable fatal cell): the overlay
+            // and focus are instant.
+            pendingLossCellIndex = null;
+            restartButton.focus();
+        }
     } else if (solved && !gameLost && !wasSolved) {
+        // The cascade and confetti are purely visual: they never delay or
+        // block the win surface, the board lock, or input handling.
+        runSolveCascade(lastEntryIndex);
+        spawnConfettiBurst();
+        // The solve is the earned moment: one confirmation buzz, silent
+        // degradation inside vibrate() where the API is absent.
+        vibrate(30);
         winNewGameButton.focus();
     }
     wasGameLost = gameLost;
@@ -1150,9 +1460,15 @@ function enterDigit(digit) {
         // un-counts it — and can never resurrect a lost game.
         mistakeCount += 1;
         gameLost = mistakeCount >= MISTAKE_LIMIT;
+        if (gameLost) {
+            // The fatal cell carries the error sweep before the overlay.
+            pendingLossCellIndex = selectedIndex;
+        }
         // A mistake is the more consequential signal: the longer buzz.
         vibrate(20);
     } else {
+        // The cascade waves outward from the last correct placement.
+        lastEntryIndex = selectedIndex;
         clearPeerCandidates(changeSet, selectedIndex, digit);
         // Successful placement: a short confirmation tick.
         vibrate(10);
@@ -1323,6 +1639,9 @@ function resetGameState() {
     writeShareStatus(lossShareStatusElement, "");
     writeShareStatus(winShareStatusElement, "");
     writeShareStatus(playShareStatusElement, "");
+    lastEntryIndex = null;
+    pendingLossCellIndex = null;
+    clearEndgameEffects();
     resetTimer();
 }
 
@@ -1901,6 +2220,8 @@ function restoreGameState(saved) {
     // mutations against a diverged board; an empty history can never
     // corrupt anything.
     clearHistory(gameHistory);
+    lastEntryIndex = null;
+    pendingLossCellIndex = null;
     updateTimerDisplay();
     render();
 }
