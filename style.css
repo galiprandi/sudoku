@@ -809,6 +809,39 @@ h1 {
     border-width: 2px;
 }
 
+/* Daily Challenge entry: spans the full picker width as the flagship mode.
+   Once completed for the UTC day it is quieted, never removed — the result
+   and countdown appear in the status line below. */
+.difficulty-option--daily {
+    grid-column: 1 / -1;
+}
+
+.difficulty-option--completed {
+    color: var(--ink-muted);
+    border-color: var(--line-strong);
+    background: var(--surface);
+}
+
+.daily-status {
+    margin: var(--space-2) 0 0;
+    color: var(--ink-muted);
+    font-size: 0.85rem;
+    line-height: 1.4;
+    font-variant-numeric: tabular-nums;
+    text-align: center;
+}
+
+/* The daily streak line on the win surface: quiet, just the number. */
+.win-streak {
+    flex-basis: 100%;
+    margin: 0;
+    color: var(--ink-muted);
+    font-size: 0.9rem;
+    font-weight: 500;
+    font-variant-numeric: tabular-nums;
+    text-align: center;
+}
+
 /* Mistake-policy surface: a quiet segmented group inside the new-game
    picker card, following the same visual language as the difficulty
    options but smaller and subdued — configuration, not play. */

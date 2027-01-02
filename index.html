@@ -61,6 +61,7 @@
             <p id="win-time" class="win-time"></p>
             <p id="win-difficulty-line" class="win-difficulty-line"></p>
             <p id="win-note" class="win-note"></p>
+            <p id="win-streak" class="win-streak" role="status" hidden></p>
             <button id="win-new-game-button" class="primary-button" type="button">New game</button>
             <button id="win-share-result" class="share-button" type="button">Share result</button>
             <button id="win-share-app" class="share-button" type="button">Share app</button>
@@ -85,12 +86,14 @@
         <div id="difficulty-picker" class="difficulty-picker" role="dialog" aria-labelledby="difficulty-picker-title" hidden>
             <p class="difficulty-picker__title" id="difficulty-picker-title">New game</p>
             <div class="difficulty-picker__buttons">
+                <button type="button" class="difficulty-option difficulty-option--daily" data-difficulty="daily" aria-describedby="daily-status">Daily Challenge</button>
                 <button type="button" class="difficulty-option" data-difficulty="easy">Easy</button>
                 <button type="button" class="difficulty-option" data-difficulty="medium">Medium</button>
                 <button type="button" class="difficulty-option" data-difficulty="hard">Hard</button>
                 <button type="button" class="difficulty-option" data-difficulty="expert">Expert</button>
                 <button type="button" class="difficulty-option" data-difficulty="master">Master</button>
             </div>
+            <p id="daily-status" class="daily-status" role="status" hidden></p>
             <p class="mistake-policy__title" id="mistake-policy-title">Mistakes</p>
             <div class="mistake-policy__buttons" role="group" aria-labelledby="mistake-policy-title">
                 <button type="button" class="mistake-policy-option" data-policy="classic">Classic — 3 strikes</button>
