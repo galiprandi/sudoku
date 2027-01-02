@@ -1724,6 +1724,270 @@ function runHistoryPersistenceTests() {
         history.undoStack.length === 0 && history.redoStack.length === 0);
 }
 
+
+
+// ---- Notes power tools unit tests -------------------------------------------
+// The notes-tools block in app.js is a deliberately self-contained pure
+// module (between the "Notes power tools" markers). It is extracted here
+// and exercised in Node — no browser needed — covering auto-fill
+// correctness against a known grid, overwrite semantics, unit-scope
+// clearing, given/filled-cell immutability, and the snapshot/restore undo
+// composition.
+
+function loadNotesToolsModule() {
+    const source = fs.readFileSync(path.join(ROOT, "app.js"), "utf8");
+    const startMarker = "// ---- Notes power tools";
+    const endMarker = "// ---- End of notes power tools";
+    const start = source.indexOf(startMarker);
+    const end = source.indexOf(endMarker);
+    if (start === -1 || end === -1) {
+        throw new Error("notes tools block markers not found in app.js");
+    }
+    const block = source.slice(start, end);
+    return new Function(`${block}
+        return { computeCandidatesForCell, autoFillNotes, clearNotesInScope,
+            snapshotNotes, restoreNotesSnapshot, candidateToolSharesUnitWith };`)();
+}
+
+// The canonical completed grid: a valid Sudoku solution used as the test
+// fixture base. Puzzle = solution with most cells carved out.
+function notesFixture() {
+    const solution = [
+        [5, 3, 4, 6, 7, 8, 9, 1, 2],
+        [6, 7, 2, 1, 9, 5, 3, 4, 8],
+        [1, 9, 8, 3, 4, 2, 5, 6, 7],
+        [8, 5, 9, 7, 6, 1, 4, 2, 3],
+        [4, 2, 6, 8, 5, 3, 7, 9, 1],
+        [7, 1, 3, 9, 2, 4, 8, 5, 6],
+        [9, 6, 1, 5, 3, 7, 2, 8, 4],
+        [2, 8, 7, 4, 1, 9, 6, 3, 5],
+        [3, 4, 5, 2, 8, 6, 1, 7, 9]
+    ];
+    const puzzle = solution.map((row) => row.slice());
+    for (let row = 0; row < 9; row += 1) {
+        for (let column = 0; column < 9; column += 1) {
+            if ((row * 9 + column) % 3 !== 0) {
+                puzzle[row][column] = 0;
+            }
+        }
+    }
+    const values = puzzle.map((row) => row.slice());
+    const notes = Array.from({ length: 81 }, () => new Set());
+    return { solution, puzzle, values, notes };
+}
+
+function sortedDigits(set) {
+    return [...set].sort((a, b) => a - b);
+}
+
+function runNotesToolsUnitTests() {
+    console.log("\n== Notes power tools unit tests (pure module, no browser) ==");
+    const tools = loadNotesToolsModule();
+    const { computeCandidatesForCell, autoFillNotes, clearNotesInScope,
+        snapshotNotes, restoreNotesSnapshot, candidateToolSharesUnitWith } = tools;
+
+    // -- Auto-fill correctness against a known grid -------------------------
+    // Cell (0,1) [index 1] of the fixture: row 0 has givens at columns 0, 3,
+    // 6 (values 5, 6, 9); column 1 has givens at rows 3, 6 (values 5, 8);
+    // the box (rows 0-2, cols 0-2) has givens 5 (0,0), 6 (1,0), 1 (2,0).
+    {
+        const { values, notes } = notesFixture();
+        autoFillNotes(notesFixture().puzzle, values, notes);
+        // Recompute the expectation mechanically: digits absent from the
+        // cell's row, column, and box in the values grid.
+        const puzzle = notesFixture().puzzle;
+        const filled = autoFillNotes(puzzle, values, notes);
+        let emptyCount = 0;
+        for (let index = 0; index < 81; index += 1) {
+            if (puzzle[Math.floor(index / 9)][index % 9] === 0
+                && values[Math.floor(index / 9)][index % 9] === 0) {
+                emptyCount += 1;
+            }
+        }
+        check("notes unit: auto-fill writes exactly the empty non-given cells",
+            filled === emptyCount, `filled=${filled} empty=${emptyCount}`);
+
+        let allCorrect = true;
+        let detail = "";
+        for (let index = 0; index < 81 && allCorrect; index += 1) {
+            const row = Math.floor(index / 9);
+            const column = index % 9;
+            if (puzzle[row][column] !== 0 || values[row][column] !== 0) {
+                continue;
+            }
+            const present = new Set();
+            for (let other = 0; other < 81; other += 1) {
+                if (other !== index && candidateToolSharesUnitWith(index, other)) {
+                    const value = values[Math.floor(other / 9)][other % 9];
+                    if (value !== 0) {
+                        present.add(value);
+                    }
+                }
+            }
+            const expected = [];
+            for (let digit = 1; digit <= 9; digit += 1) {
+                if (!present.has(digit)) {
+                    expected.push(digit);
+                }
+            }
+            if (JSON.stringify(sortedDigits(notes[index])) !== JSON.stringify(expected)) {
+                allCorrect = false;
+                detail = `cell ${index}: got ${sortedDigits(notes[index])} want ${expected}`;
+            }
+        }
+        check("notes unit: auto-fill candidates match rule-based absence in row/column/box",
+            allCorrect, detail);
+
+        // Spot-check one cell by hand against the fixture: index 1 (row 0,
+        // col 1). Givens in its units: row 0 {5 (0,0), 6 (0,3), 9 (0,6)},
+        // col 1 {5 (3,1), 6 (6,1)}, box rows 0-2 cols 0-2 {5, 6, 1}. Union
+        // {1,5,6,9}; candidates must be exactly {2,3,4,7,8}.
+        check("notes unit: hand-computed candidates for index 1 are {2,3,4,7,8}",
+            JSON.stringify(sortedDigits(notes[1])) === JSON.stringify([2, 3, 4, 7, 8]),
+            JSON.stringify(sortedDigits(notes[1])));
+        check("notes unit: computeCandidatesForCell agrees with auto-fill for index 1",
+            JSON.stringify(computeCandidatesForCell(values, 1)) === JSON.stringify([2, 3, 4, 7, 8]));
+    }
+
+    // -- Overwrite semantics --------------------------------------------------
+    {
+        const { puzzle, values, notes } = notesFixture();
+        notes[1] = new Set([9, 9, 5]); // pre-existing junk: digits that cannot survive
+        const priorGivenNoteHolder = new Set([4]);
+        notes[0] = priorGivenNoteHolder; // notes on a given cell (index 0 is a given)
+        autoFillNotes(puzzle, values, notes);
+        check("notes unit: auto-fill overwrites existing notes in empty cells (no union)",
+            !notes[1].has(9) && !notes[1].has(5)
+            && JSON.stringify(sortedDigits(notes[1])) === JSON.stringify([2, 3, 4, 7, 8]),
+            JSON.stringify(sortedDigits(notes[1])));
+    }
+
+    // -- Given-cell and filled-cell immutability --------------------------------
+    {
+        const { solution, puzzle, values, notes } = notesFixture();
+        notes[0] = new Set([1, 2, 3]); // index 0 is a given
+        values[0][1] = solution[0][1]; // user fills index 1 correctly
+        notes[1] = new Set([7]);
+        autoFillNotes(puzzle, values, notes);
+        check("notes unit: given cells keep their notes untouched by auto-fill",
+            JSON.stringify(sortedDigits(notes[0])) === JSON.stringify([1, 2, 3]),
+            JSON.stringify(sortedDigits(notes[0])));
+        check("notes unit: filled cells keep their notes untouched by auto-fill",
+            JSON.stringify(sortedDigits(notes[1])) === JSON.stringify([7]),
+            JSON.stringify(sortedDigits(notes[1])));
+        check("notes unit: auto-fill never mutates the values grid",
+            JSON.stringify(values[0]) === JSON.stringify([5, solution[0][1], 0, 6, 0, 0, 9, 0, 0]));
+    }
+
+    // -- Scanner-not-solver: no correctness evaluation beyond rule absence ----
+    {
+        const { solution, puzzle, values } = notesFixture();
+        // Craft a state where the solution digit IS still in the candidate
+        // list but deeper logic would exclude it. The scanner must not care:
+        // it keeps every digit absent from the units, including ones a solver
+        // could eliminate. The test asserts the scanner includes digits that
+        // are NOT the solution digit and would require lookahead to exclude —
+        // i.e. the result is the full rule-based set, never a reduced hint.
+        const notes = Array.from({ length: 81 }, () => new Set());
+        autoFillNotes(puzzle, values, notes);
+        const index = 1;
+        const solutionDigit = solution[0][1]; // 3
+        check("notes unit: scanner retains the true solution digit as a mere candidate (no solving)",
+            notes[index].has(solutionDigit));
+        check("notes unit: scanner also retains non-solution digits absent by rule (not a hint)",
+            notes[index].has(2) && notes[index].has(4) && notes[index].has(7));
+        // And a pre-existing wrong note placed on a cell the scanner does
+        // not touch (a filled cell) is never judged or removed.
+        values[0][4] = solution[0][4]; // fill index 4
+        notes[4] = new Set([1]); // wrong by deeper logic, but not the scanner's business
+        autoFillNotes(puzzle, values, notes);
+        check("notes unit: scanner never evaluates or strips notes on untouched cells",
+            notes[4].has(1));
+    }
+
+    // -- Unit-scope clearing ----------------------------------------------------
+    {
+        const { puzzle, values, notes } = notesFixture();
+        autoFillNotes(puzzle, values, notes);
+        const selected = 40; // center cell (row 4, col 4)
+        const peers = [];
+        for (let index = 0; index < 81; index += 1) {
+            if (index === selected || candidateToolSharesUnitWith(index, selected)) {
+                peers.push(index);
+            }
+        }
+        const before = notes.map((set) => sortedDigits(set));
+        const removed = clearNotesInScope(notes, "unit", selected);
+        let peersCleared = peers.every((index) => notes[index].size === 0);
+        let othersIntact = true;
+        for (let index = 0; index < 81; index += 1) {
+            if (!peers.includes(index) && notes[index].size !== before[index].length) {
+                othersIntact = false;
+            }
+        }
+        check("notes unit: unit-scope clearing empties the selected cell and all its peers",
+            peersCleared && othersIntact,
+            `peers=${peers.length}`);
+        check("notes unit: unit-scope clearing reports the removed note count",
+            removed === peers.reduce((sum, index) => sum + before[index].length, 0),
+            `removed=${removed}`);
+
+        // Scope "all" then leaves a completely note-free board.
+        autoFillNotes(puzzle, values, notes);
+        clearNotesInScope(notes, "all", null);
+        check("notes unit: all-scope clearing empties every note on the board",
+            notes.every((set) => set.size === 0));
+    }
+
+    // -- Undo composition ---------------------------------------------------------
+    {
+        const { puzzle, values, notes } = notesFixture();
+        notes[1] = new Set([1, 9]);
+        notes[2] = new Set([4]);
+        const before = notes.map((set) => sortedDigits(set));
+        // The wiring contract: capture a flat snapshot before the bulk
+        // mutation, restore it to undo.
+        const snapshot = snapshotNotes(notes);
+        autoFillNotes(puzzle, values, notes);
+        const afterFill = JSON.stringify(sortedDigits(notes[1]));
+        check("notes unit: snapshot is flat (digit arrays), decoupled from live Sets",
+            Array.isArray(snapshot[1]) && JSON.stringify(snapshot[1]) === JSON.stringify([1, 9]));
+        // Mutating after the snapshot must not leak into it.
+        notes[1].delete(2);
+        check("notes unit: snapshot is a copy, not a live view",
+            snapshot[1].includes(1) && snapshot[1].includes(9) && !snapshot[1].includes(2));
+        restoreNotesSnapshot(notes, snapshot);
+        let restored = true;
+        for (let index = 0; index < 81; index += 1) {
+            if (JSON.stringify(sortedDigits(notes[index])) !== JSON.stringify(before[index])) {
+                restored = false;
+            }
+        }
+        check("notes unit: restoring the snapshot exactly reproduces the pre-action notes",
+            restored, `after fill index1 was ${afterFill}`);
+        // One-level toggle behavior, mirroring the wiring: undoing captures
+        // the pre-undo state as the new snapshot, so a second undo restores
+        // the bulk action itself.
+        const undoSnapshot = snapshotNotes(notes); // state O, before the bulk action
+        autoFillNotes(puzzle, values, notes);      // notes now at state F
+        const referenceFill = snapshotNotes(notes);
+        // First undo: capture F, restore O.
+        const preUndoSnapshot = snapshotNotes(notes);
+        restoreNotesSnapshot(notes, undoSnapshot);
+        // Second undo: restore the captured F.
+        restoreNotesSnapshot(notes, preUndoSnapshot);
+        let toggled = true;
+        const afterRetoggle = snapshotNotes(notes);
+        for (let index = 0; index < 81; index += 1) {
+            if (JSON.stringify(afterRetoggle[index]) !== JSON.stringify(referenceFill[index])) {
+                toggled = false;
+            }
+        }
+        check("notes unit: undo restoration composes repeatedly without corruption",
+            toggled);
+    }
+}
+
 // ---- Endgame-moments unit tests --------------------------------------------
 // The endgame-moments module in app.js is a deliberately self-contained
 // pure block (between the "Endgame moments" markers). It is extracted here
@@ -1889,6 +2153,8 @@ async function main() {
     runPersistenceUnitTests();
 
     runStatsUnitTests();
+
+    runNotesToolsUnitTests();
 
     runMistakePolicyUnitTests();
 
@@ -2498,6 +2764,7 @@ async function main() {
             geometryStable.scrollHeight === 844 && geometryStable.boardTop === 47,
             JSON.stringify(geometryStable));
 
+
         // -- Phase 2e: undo/redo in the live game ------------------------------
         console.log("\n== Phase 2e: undo/redo through the real UI ==");
         // Real-button and real-keyboard coverage of the undo/redo contract:
@@ -2669,8 +2936,189 @@ async function main() {
                 && document.getElementById("control-redo").disabled === true
                 && document.getElementById("control-undo").getAttribute("aria-disabled") === "true"`) === true);
 
-        // -- Phase 2e: staged hint system -------------------------------------
-        console.log("\n== Phase 2e: staged hint system ==");
+        // -- Phase 2f: notes power tools through the real UI ----------------
+        console.log("\n== Phase 2f: notes power tools (menu, fill, unit clear, undo) ==");
+        // End-to-end evidence through the real DOM: Alt+ArrowDown on the
+        // notes toggle opens the tools menu; "Fill all notes" writes
+        // rule-based candidates into every empty cell; givens keep no
+        // notes; "Clear notes in unit" empties exactly the selected cell's
+        // row/column/box union; undoing through the general undo/redo
+        // history (Ctrl+Z / the Undo button) restores the pre-action state.
+        const toolsRun = JSON.parse(await evaluate(cdp, sessionId, `(async () => {
+            const cellAt = (index) => document.querySelectorAll(".cell")[index];
+            const label = (index) => cellAt(index).getAttribute("aria-label") || "";
+            const isGiven = (index) => /given/.test(label(index));
+            const isEmpty = (index) => /empty/.test(label(index));
+            const notesCount = (index) => {
+                const match = label(index).match(/candidates ([0-9, ]+)/);
+                if (!match) return 0;
+                return match[1].split(",").map((s) => s.trim()).filter((s) => s !== "").length;
+            };
+            const shares = (a, b) => {
+                if (a === b) return false;
+                const ar = Math.floor(a / 9), ac = a % 9, br = Math.floor(b / 9), bc = b % 9;
+                return ar === br || ac === bc
+                    || (Math.floor(ar / 3) === Math.floor(br / 3) && Math.floor(ac / 3) === Math.floor(bc / 3));
+            };
+            const notesToggle = document.getElementById("notes-toggle");
+            const menu = () => document.querySelector(".notes-tool-menu");
+            const menuItem = (text) => Array.from(menu().querySelectorAll("button"))
+                .find((button) => button.textContent === text);
+            const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+            const out = {};
+
+
+            // 1. Alt+ArrowDown opens the menu with the three actions.
+            notesToggle.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowDown", altKey: true, bubbles: true, cancelable: true }));
+            await sleep(60);
+            out.menuOpen = menu() !== null && menu().hidden === false;
+            out.menuItems = menu() ? Array.from(menu().querySelectorAll("button")).map((b) => b.textContent) : [];
+            out.undoDisabledInitially = document.getElementById("control-undo").disabled === true;
+
+            // 2. Fill all notes through the menu.
+            menuItem("Fill all notes").click();
+            await sleep(60);
+            let emptyWithNotes = 0;
+            let emptyTotal = 0;
+            let givenWithNotes = 0;
+            for (let index = 0; index < 81; index += 1) {
+                if (isEmpty(index)) {
+                    emptyTotal += 1;
+                    if (notesCount(index) > 0) emptyWithNotes += 1;
+                } else if (isGiven(index) && notesCount(index) > 0) {
+                    givenWithNotes += 1;
+                }
+            }
+            out.emptyTotal = emptyTotal;
+            out.emptyWithNotes = emptyWithNotes;
+            out.givenWithNotes = givenWithNotes;
+            out.menuClosedAfterAction = menu().hidden === true;
+            out.fillMessage = document.getElementById("message").textContent;
+
+            // 3. Candidates are rule-based for a sample cell: recompute in page.
+            const sample = (() => {
+                for (let index = 0; index < 81; index += 1) if (isEmpty(index)) return index;
+                return -1;
+            })();
+            const present = new Set();
+            for (let other = 0; other < 81; other += 1) {
+                if (other !== sample && shares(sample, other) && !isEmpty(other)) {
+                    const valueText = cellAt(other).querySelector(".cell__value").textContent;
+                    if (valueText) present.add(Number(valueText));
+                }
+            }
+            const expectedCount = [1,2,3,4,5,6,7,8,9].filter((d) => !present.has(d)).length;
+            out.sampleIndex = sample;
+            out.sampleMatchesRule = notesCount(sample) === expectedCount;
+
+            // 4. Unit-scope clearing: select the sample cell, open menu,
+            //    clear notes in unit; peers must be empty, non-peers intact.
+            const before = [];
+            for (let index = 0; index < 81; index += 1) before.push(notesCount(index));
+            cellAt(sample).click();
+            await sleep(40);
+            notesToggle.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowDown", altKey: true, bubbles: true, cancelable: true }));
+            await sleep(60);
+            menuItem("Clear notes in unit").click();
+            await sleep(60);
+            let peersCleared = true;
+            let nonPeersIntact = true;
+            for (let index = 0; index < 81; index += 1) {
+                const inScope = index === sample || shares(index, sample);
+                if (inScope && isEmpty(index) && notesCount(index) !== 0) peersCleared = false;
+                if (!inScope && notesCount(index) !== before[index]) nonPeersIntact = false;
+            }
+            out.peersCleared = peersCleared;
+            out.nonPeersIntact = nonPeersIntact;
+            out.clearMessage = document.getElementById("message").textContent;
+
+            // 5. The bulk clear composed into the general undo history:
+            //    Ctrl+Z restores the exact pre-clear notes state.
+            document.dispatchEvent(new KeyboardEvent("keydown", { key: "z", ctrlKey: true, bubbles: true }));
+            await sleep(60);
+            let undoRestored = true;
+            for (let index = 0; index < 81; index += 1) {
+                if (notesCount(index) !== before[index]) undoRestored = false;
+            }
+            out.undoRestored = undoRestored;
+            // Redo re-applies the bulk clear through the same history.
+            document.dispatchEvent(new KeyboardEvent("keydown", { key: "y", ctrlKey: true, bubbles: true }));
+            await sleep(60);
+            let redoCleared = true;
+            for (let index = 0; index < 81; index += 1) {
+                const inScope = index === sample || shares(index, sample);
+                if (inScope && isEmpty(index) && notesCount(index) !== 0) redoCleared = false;
+            }
+            out.redoCleared = redoCleared;
+            // Undo once more so the restart below starts from a notes-covered
+            // board either way (restart resets everything regardless).
+            document.dispatchEvent(new KeyboardEvent("keydown", { key: "z", ctrlKey: true, bubbles: true }));
+            await sleep(60);
+
+            // 6. Escape dismissal path.
+            notesToggle.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowDown", altKey: true, bubbles: true, cancelable: true }));
+            await sleep(60);
+            out.menuReopened = menu().hidden === false;
+            document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }));
+            await sleep(60);
+            out.escapeCloses = menu().hidden === true;
+
+            return JSON.stringify(out);
+        })()`, true));
+        check("tools e2e: Alt+ArrowDown opens the notes tools menu with all three actions",
+            toolsRun.menuOpen === true
+            && JSON.stringify(toolsRun.menuItems) === JSON.stringify(["Fill all notes", "Clear all notes", "Clear notes in unit"]),
+            JSON.stringify(toolsRun.menuItems));
+        check("tools e2e: the general undo button is disabled before any mutation",
+            toolsRun.undoDisabledInitially === true);
+        check("tools e2e: fill-all writes notes into every empty cell, no given cell carries notes",
+            toolsRun.emptyWithNotes === toolsRun.emptyTotal && toolsRun.emptyTotal > 0 && toolsRun.givenWithNotes === 0,
+            JSON.stringify({ empty: toolsRun.emptyWithNotes, total: toolsRun.emptyTotal, given: toolsRun.givenWithNotes }));
+        check("tools e2e: menu closes after an action; confirmation lands on the status line",
+            toolsRun.menuClosedAfterAction === true && /^Notes filled in \d+ cells?\.$/.test(toolsRun.fillMessage || ""),
+            toolsRun.fillMessage);
+        check("tools e2e: filled candidates match rule-based absence for a sampled cell",
+            toolsRun.sampleMatchesRule === true, `cell ${toolsRun.sampleIndex}`);
+        check("tools e2e: unit-scope clearing empties exactly the row/column/box union",
+            toolsRun.peersCleared === true && toolsRun.nonPeersIntact === true);
+        check("tools e2e: clear confirmation reports scope on the status line",
+            /^Cleared \d+ notes? in unit\.$/.test(toolsRun.clearMessage || ""), toolsRun.clearMessage);
+        check("tools e2e: bulk actions compose with the general undo history — Ctrl+Z restores the exact pre-action notes state",
+            toolsRun.undoRestored === true);
+        check("tools e2e: redo re-applies the bulk clear through the same history",
+            toolsRun.redoCleared === true);
+        check("tools e2e: Escape dismisses the menu without an action",
+            toolsRun.menuReopened === true && toolsRun.escapeCloses === true);
+
+        // Long-press on the notes toggle opens the same menu through a real
+        // synthetic touch press, and notes mode must NOT toggle.
+        const toolsLongPressRun = JSON.parse(await evaluate(cdp, sessionId, `(async () => {
+            const notesToggle = document.getElementById("notes-toggle");
+            const menu = () => document.querySelector(".notes-tool-menu");
+            const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+            const pressedBefore = notesToggle.getAttribute("aria-pressed");
+            notesToggle.dispatchEvent(new PointerEvent("pointerdown", { pointerType: "touch", bubbles: true }));
+            await sleep(500);
+            notesToggle.dispatchEvent(new PointerEvent("pointerup", { pointerType: "touch", bubbles: true }));
+            notesToggle.click();
+            await sleep(60);
+            const opened = menu() && menu().hidden === false;
+            const pressedAfter = notesToggle.getAttribute("aria-pressed");
+            // Close for cleanliness.
+            document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }));
+            return JSON.stringify({ opened, pressedBefore, pressedAfter });
+        })()`, true));
+        check("tools e2e: long-press on the notes toggle opens the menu without toggling notes mode",
+            toolsLongPressRun.opened === true && toolsLongPressRun.pressedBefore === toolsLongPressRun.pressedAfter,
+            JSON.stringify(toolsLongPressRun));
+
+        // The tools exercise leaves the board covered in notes; restart for
+        // a pristine state so downstream phases are unaffected.
+        await evaluate(cdp, sessionId, `document.getElementById("control-restart").click()`);
+        await new Promise((resolve) => setTimeout(resolve, 150));
+
+        // -- Phase 2g: staged hint system -------------------------------------
+        console.log("\n== Phase 2g: staged hint system ==");
         // First press: the analyzer's target cell is highlighted, nothing is
         // placed, the pad carries no hint digit yet, and the counter moves.
         const hintBefore = await evaluate(cdp, sessionId, `(() => {

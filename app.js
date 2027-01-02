@@ -403,6 +403,131 @@ function recordGameEnd(stats, difficulty, outcome, solveSeconds, hintsUsed, poli
 }
 // ---- End of personal statistics --------------------------------------------
 
+// ---- Notes power tools -----------------------------------------------------
+// Deliberately self-contained and pure (no DOM, no mutable game state) so
+// test-offline.js can extract and unit-test it in Node. The block operates
+// on plain data passed in by the wiring below:
+//
+//   - puzzle: 9x9 grid of givens (0 = empty) — never mutated
+//   - values: 9x9 grid of current entries (0 = empty) — never mutated
+//   - notes: array of 81 Sets of digits 1-9 — mutated in place by the
+//     mutating operations, or snapshotted/restored by the undo helpers
+//
+// THE SCANNER-NOT-SOLVER CONTRACT: computeCandidatesForCell knows exactly
+// one rule — a digit is a candidate when it is absent from the cell's row,
+// column, and 3x3 box in the current values grid. It never evaluates
+// correctness beyond that rule-based absence: it does not look at the
+// solution, does not run elimination logic, and does not judge existing
+// notes. A note that is wrong only because of deeper logic (hidden pairs,
+// pointing lines, the eventual solution digit) is kept, because detecting
+// it would be solving, and these are tools — never a hint engine.
+
+function candidateToolSharesUnitWith(firstIndex, secondIndex) {
+    if (firstIndex === secondIndex) {
+        return false;
+    }
+    const firstRow = Math.floor(firstIndex / 9);
+    const firstColumn = firstIndex % 9;
+    const secondRow = Math.floor(secondIndex / 9);
+    const secondColumn = secondIndex % 9;
+    return firstRow === secondRow
+        || firstColumn === secondColumn
+        || (Math.floor(firstRow / 3) === Math.floor(secondRow / 3)
+            && Math.floor(firstColumn / 3) === Math.floor(secondColumn / 3));
+}
+
+function candidateToolIsGiven(puzzle, index) {
+    return puzzle[Math.floor(index / 9)][index % 9] !== 0;
+}
+
+function candidateToolValue(values, index) {
+    return values[Math.floor(index / 9)][index % 9];
+}
+
+// The one rule: digits not present in the cell's row, column, or box.
+function computeCandidatesForCell(values, index) {
+    const present = new Set();
+    for (let other = 0; other < 81; other += 1) {
+        if (other !== index && candidateToolSharesUnitWith(index, other)) {
+            const value = candidateToolValue(values, other);
+            if (value !== 0) {
+                present.add(value);
+            }
+        }
+    }
+    const result = [];
+    for (let digit = 1; digit <= 9; digit += 1) {
+        if (!present.has(digit)) {
+            result.push(digit);
+        }
+    }
+    return result;
+}
+
+// Auto-fill: every empty non-given cell's notes are overwritten with the
+// rule-based candidate set. Givens and filled cells are untouched (their
+// notes, however stale, are irrelevant to them and are not the tool's
+// business). Returns the count of cells whose notes were written.
+function autoFillNotes(puzzle, values, notes) {
+    let filled = 0;
+    for (let index = 0; index < 81; index += 1) {
+        if (candidateToolIsGiven(puzzle, index) || candidateToolValue(values, index) !== 0) {
+            continue;
+        }
+        const scanned = computeCandidatesForCell(values, index);
+        notes[index].clear();
+        for (const digit of scanned) {
+            notes[index].add(digit);
+        }
+        filled += 1;
+    }
+    return filled;
+}
+
+// Clear scopes: "all" empties every note on the board; "unit" empties the
+// notes of every cell sharing the selected cell's row, column, or box —
+// the selected cell itself included (its notes are inside all three of its
+// own units). Notes are meaningless on givens and filled cells, so both
+// scopes clear indiscriminately wherever notes exist; the board entries
+// themselves are never touched. Returns the count of notes removed.
+function clearNotesInScope(notes, scope, selectedIndex) {
+    let removed = 0;
+    for (let index = 0; index < 81; index += 1) {
+        const inScope = scope === "all"
+            || (Number.isInteger(selectedIndex) && index === selectedIndex)
+            || (Number.isInteger(selectedIndex) && candidateToolSharesUnitWith(index, selectedIndex));
+        if (!inScope) {
+            continue;
+        }
+        removed += notes[index].size;
+        notes[index].clear();
+    }
+    return removed;
+}
+
+// Undo composition: the tools mutate notes in bulk. The general undo/redo
+// history has since become a first-class product feature, so the live
+// wiring composes each bulk action into that history as one atomic change
+// set of note primitives (see performAutoFillNotes/performClearNotes).
+// These flat snapshot helpers remain the pure undo-restoration primitive
+// the unit tests exercise: capture a flat copy beforehand, hand it back
+// for exact restoration — the same contract the history primitives encode
+// per digit.
+function snapshotNotes(notes) {
+    return notes.map((cellNotes) => [...cellNotes]);
+}
+
+function restoreNotesSnapshot(notes, snapshot) {
+    for (let index = 0; index < 81; index += 1) {
+        notes[index].clear();
+        for (const digit of snapshot[index]) {
+            notes[index].add(digit);
+        }
+    }
+}
+
+// ---- End of notes power tools ----------------------------------------------
+
 // ---- Endgame moments ---------------------------------------------------------
 // The one deliberate, contained motion layer of the app: pure helpers for
 // the solve cascade, the win celebration headline, the micro-confetti
@@ -862,6 +987,11 @@ let difficultyPickerTrigger = null;
 // Whether the game is paused (pause overlay visible). While paused all
 // board and pad input is ignored and the timer is frozen.
 let gamePaused = false;
+// Transient tool feedback in the reserved status line: render() owns the
+// solved/empty text, so this hold is consumed once per frame and a short
+// expiry lets the quiet confirmation fade back out without moving layout.
+let toolMessageHold = "";
+let toolMessageExpiryId = null;
 
 // The live undo/redo history: one entry per atomic player mutation
 // (placement with its peer-note cleanups, erase, note toggle). Restart
@@ -1512,14 +1642,17 @@ function render() {
     // the floating overlay, a win stays a quiet inline surface. The inline
     // message line only ever carries the subdued win notice (plus any
     // non-terminal transient feedback), never the loss outcome.
-    // Hint explanations live in the reserved status line during play (they
-    // never overlap the endgame: a hint cannot be requested on a solved or
-    // lost board). The transient hint text is rendered from state so
-    // re-renders never drop it before its timeout.
-    messageElement.textContent = hintMessage || "";
-    // In the solved state the reserved status-line zone is empty: it
+    // Hint explanations and transient notes-tool feedback share the one
+    // reserved status line during play. Both are rendered from state so
+    // re-renders never drop them before their timeouts, and neither
+    // overlaps the endgame: a hint cannot be requested on a solved or lost
+    // board, and the loss outcome never renders here. The notes-tool
+    // confirmation wins for its brief hold when both are live.
+    // In the solved state the reserved status-line zone stays empty: it
     // collapses and the win celebration grows into it, so the surface
-    // stays above the fold without moving the board.
+    // stays above the fold without moving the board — the win surface
+    // absorbs the old inline "Puzzle solved." notice entirely.
+    messageElement.textContent = (solved && !gameLost) ? "" : (toolMessageHold || hintMessage || "");
     messageElement.classList.toggle("status-message--absorbed", solved && !gameLost);
     boardElement.classList.toggle("sudoku-board--complete", solved && !gameLost);
     boardElement.classList.toggle("sudoku-board--locked", gameLost);
@@ -1829,6 +1962,8 @@ function resetGameState() {
         entries[row] = currentPuzzle[row].slice();
     }
     clearAllCandidates();
+    toolMessageHold = "";
+    closeToolMenu(false);
     selectedIndex = null;
     mistakeCount = 0;
     hintsUsed = 0;
@@ -2233,12 +2368,235 @@ numberPadElement.appendChild(eraseButton);
 // the third grid slot of the pad's last row (erase spans the first two).
 numberPadElement.appendChild(notesToggleButton);
 
+// Shared between the tap listener and the tools wiring below: set by the
+// long-press when the menu opened, so the trailing click is suppressed
+// instead of toggling notes mode (same contract as the pad digits).
+let notesToolsLongPressFired = false;
+
 notesToggleButton.addEventListener("click", () => {
+    if (notesToolsLongPressFired) {
+        notesToolsLongPressFired = false;
+        return;
+    }
     toggleNotesMode();
     if (selectedIndex !== null) {
         cells[selectedIndex].focus();
     }
 });
+
+// ---- Notes power tools wiring ------------------------------------------------
+// The tools compose with the existing notes control exactly as the pad
+// digits compose with notes mode: a tap on the Notes button still only
+// toggles notes mode, and a long-press (touch/pen only, same ~450ms
+// contract) or Alt+ArrowDown on it opens the notes tools menu — fill all,
+// clear all, and clear the selected cell's unit. No new persistent chrome
+// exists: the tools are deliberately invisible in the geometry, like
+// long-press pencilling itself. They mutate only notes, never entries or
+// givens, and never look at the solution: they are a candidate scanner,
+// not a solver or a hint. Each bulk mutation is recorded as one atomic
+// change set in the general undo/redo history, so the standard undo/redo
+// affordances take it back or re-apply it like any other mutation.
+
+const TOOL_MENU_LONG_PRESS_MS = LONG_PRESS_MS;
+
+function showToolMessage(text) {
+    // The hold lives until the expiry fires: every render in between
+    // (digit entries, selections) keeps the confirmation visible, and it
+    // falls back to the steady solved/empty state only after the timeout.
+    toolMessageHold = text;
+    render();
+    if (toolMessageExpiryId !== null) {
+        clearTimeout(toolMessageExpiryId);
+    }
+    toolMessageExpiryId = setTimeout(() => {
+        toolMessageExpiryId = null;
+        toolMessageHold = "";
+        render();
+    }, 2400);
+}
+
+// Diff the live notes state against a flat snapshot into note primitives,
+// so a bulk mutation becomes one atomic entry in the general undo/redo
+// history — undoable and redoable exactly like a placement or a note
+// toggle, through the same Undo/Redo buttons and keyboard shortcuts.
+function collectNotesDiff(changeSet, before) {
+    for (let index = 0; index < 81; index += 1) {
+        const previous = new Set(before[index]);
+        for (const digit of candidates[index]) {
+            if (!previous.has(digit)) {
+                changeSet.push({ index, kind: "note", before: false, after: true, digit });
+            }
+        }
+        for (const digit of previous) {
+            if (!candidates[index].has(digit)) {
+                changeSet.push({ index, kind: "note", before: true, after: false, digit });
+            }
+        }
+    }
+}
+
+function performAutoFillNotes() {
+    if (boardLocked || gamePaused) {
+        return;
+    }
+    startTimer();
+    const before = snapshotNotes(candidates);
+    const filled = autoFillNotes(currentPuzzle, entries, candidates);
+    if (filled > 0) {
+        const changeSet = [];
+        collectNotesDiff(changeSet, before);
+        if (changeSet.length > 0) {
+            recordHistoryChange(gameHistory, changeSet);
+        }
+    }
+    scheduleSave();
+    if (filled === 0) {
+        showToolMessage("No empty cells to fill.");
+    } else {
+        showToolMessage(`Notes filled in ${filled} cell${filled === 1 ? "" : "s"}.`);
+    }
+}
+
+function performClearNotes(scope) {
+    if (boardLocked || gamePaused) {
+        return;
+    }
+    if (scope === "unit" && selectedIndex === null) {
+        showToolMessage("Select a cell first.");
+        return;
+    }
+    startTimer();
+    const before = snapshotNotes(candidates);
+    const removed = clearNotesInScope(candidates, scope, selectedIndex);
+    if (removed > 0) {
+        const changeSet = [];
+        collectNotesDiff(changeSet, before);
+        if (changeSet.length > 0) {
+            recordHistoryChange(gameHistory, changeSet);
+        }
+    }
+    scheduleSave();
+    if (removed === 0) {
+        showToolMessage("No notes to clear.");
+    } else {
+        const scopeText = scope === "all" ? "board" : "unit";
+        showToolMessage(`Cleared ${removed} note${removed === 1 ? "" : "s"} in ${scopeText}.`);
+    }
+}
+
+// The tool menu is a single small popover anchored in the input cluster,
+// reused by both tool buttons: fixed-position chrome in the picker idiom,
+// dismissed by its own buttons, Escape, or any outside pointerdown. It
+// never moves the board or pad geometry.
+const toolMenu = document.createElement("div");
+toolMenu.className = "notes-tool-menu";
+toolMenu.setAttribute("role", "menu");
+toolMenu.hidden = true;
+document.body.appendChild(toolMenu);
+var toolMenuOpener = null;
+
+function closeToolMenu(refocus = true) {
+    toolMenu.hidden = true;
+    const opener = toolMenuOpener;
+    toolMenuOpener = null;
+    document.removeEventListener("pointerdown", handleToolMenuOutside, true);
+    document.removeEventListener("keydown", handleToolMenuKeydown, true);
+    if (refocus && opener) {
+        opener.focus();
+    }
+}
+
+function handleToolMenuOutside(event) {
+    if (!toolMenu.hidden && !toolMenu.contains(event.target) && event.target !== toolMenuOpener) {
+        closeToolMenu(false);
+    }
+}
+
+function handleToolMenuKeydown(event) {
+    if (!toolMenu.hidden && event.key === "Escape") {
+        event.preventDefault();
+        event.stopPropagation();
+        closeToolMenu(true);
+    }
+}
+
+function openToolMenu(opener, entries) {
+    toolMenu.replaceChildren();
+    toolMenuOpener = opener;
+    for (const entry of entries) {
+        const item = document.createElement("button");
+        item.type = "button";
+        item.className = "notes-tool-menu__item";
+        item.setAttribute("role", "menuitem");
+        item.textContent = entry.label;
+        if (entry.disabled) {
+            item.disabled = true;
+        }
+        item.addEventListener("click", () => {
+            closeToolMenu(false);
+            entry.action();
+            if (selectedIndex !== null) {
+                cells[selectedIndex].focus();
+            }
+        });
+        toolMenu.appendChild(item);
+    }
+    toolMenu.hidden = false;
+    document.addEventListener("pointerdown", handleToolMenuOutside, true);
+    document.addEventListener("keydown", handleToolMenuKeydown, true);
+    const firstItem = toolMenu.querySelector("button:not([disabled])");
+    if (firstItem) {
+        firstItem.focus();
+    }
+}
+
+function toolMenuEntries() {
+    return [
+        { label: "Fill all notes", action: performAutoFillNotes },
+        { label: "Clear all notes", action: () => performClearNotes("all") },
+        {
+            label: "Clear notes in unit",
+            action: () => performClearNotes("unit"),
+            disabled: selectedIndex === null
+        }
+    ];
+}
+
+// The notes toggle carries the tools: a long-press (touch/pen only, the
+// exact pad-digit contract) or Alt+ArrowDown opens the menu; a tap remains
+// the pure mode toggle. The trailing click after a long-press is swallowed
+// exactly once so the gesture never also flips notes mode.
+{
+    let toolsLongPressTimer = null;
+    const cancelToolsLongPress = () => {
+        if (toolsLongPressTimer !== null) {
+            clearTimeout(toolsLongPressTimer);
+            toolsLongPressTimer = null;
+        }
+    };
+
+    notesToggleButton.addEventListener("pointerdown", (event) => {
+        if (event.pointerType !== "touch" && event.pointerType !== "pen") {
+            return;
+        }
+        cancelToolsLongPress();
+        toolsLongPressTimer = setTimeout(() => {
+            toolsLongPressTimer = null;
+            notesToolsLongPressFired = true;
+            openToolMenu(notesToggleButton, toolMenuEntries());
+        }, TOOL_MENU_LONG_PRESS_MS);
+    });
+    notesToggleButton.addEventListener("pointerup", cancelToolsLongPress);
+    notesToggleButton.addEventListener("pointercancel", cancelToolsLongPress);
+    notesToggleButton.addEventListener("pointerleave", cancelToolsLongPress);
+
+    notesToggleButton.addEventListener("keydown", (event) => {
+        if (event.altKey && event.key === "ArrowDown") {
+            event.preventDefault();
+            openToolMenu(notesToggleButton, toolMenuEntries());
+        }
+    });
+}
 restartButton.addEventListener("click", restartGame);
 newGameButton.addEventListener("click", handleNewGameClick);
 winNewGameButton.addEventListener("click", handleNewGameClick);
